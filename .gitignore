@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.ipynb_checkpoints/
+
+# never commit data or outputs
+data/
+results/
+*.fits
+*.npy
+*.npz

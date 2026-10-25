@@ -1,0 +1,67 @@
+# All settings. A dataset's `overrides` replace values below when that dataset
+# is used. Change anything from the command line with --set section.key=value.
+
+background:
+  method: mad              # rms | mad | sigma_clip
+  box_size: 50             # pixels
+  filter_size: 3
+  sigma_clip: 3.0
+  max_iters: 5
+
+persistence:
+  detection_threshold: 5.0      # peaks must be above this x noise
+  analysis_threshold: 2.0       # x noise
+  lifetime_limit: 0.0           # image units (paper suggests ~ noise sigma)
+  lifetime_limit_fraction: null # paper uses 1.1-1.2 for radio
+
+components:
+  min_area: 3                   # pixels
+  first_destruction_correction: true
+
+segmentation:
+  include_classes: null
+
+measure:
+  beam_correction: false        # radio only
+
+simulation:
+  n_sources: 150
+  mag_min: 20.0
+  mag_max: 26.0
+  seed: 0
+
+evaluation:
+  match_radius: 2.5             # pixels (paper: 0.5 arcsec on KiDS)
+  mag_bin_width: 0.5
+
+output:
+  dir: results
+  png: true
+
+datasets:
+  synthetic:
+    seed: 0
+    overrides:
+      background: {box_size: 16}           # synthetic images are only 64-256 px
+      persistence: {lifetime_limit: 3.0}   # noise sigma = 1; tune once persistence works
+
+  # Paper values below come from the paper text; check them against the PDF.
+  kids:
+    image: data/kids/KiDS_DR4.0_20.4_-34.1_r_sci.fits      # rename to your downloaded file
+    catalogue: data/kids/KiDS_DR4.0_20.4_-34.1_r_src.fits
+    catalogue_columns: {ra: RAJ2000, dec: DECJ2000, mag: MAG_AUTO}   # check real column names
+    cutout_size: 2000
+    cutout_center_radec: null    # null = tile centre, else [ra, dec] in degrees
+    zero_point: null             # set if the header has no zero_point_key
+    zero_point_key: PHOTZP
+    psf_fwhm_arcsec: 0.83
+    overrides:
+      persistence: {detection_threshold: 2.0}
+      simulation: {mag_min: 18.0, mag_max: 26.0, n_sources: 2000}
+
+  dragns:
+    directory: data/dragns       # files named <source>.fits
+    sources: [3C401, 3C295, 3C438, 3C452, 3C76.1]
+    overrides:
+      persistence: {lifetime_limit_fraction: 1.2}
+      measure: {beam_correction: true}
