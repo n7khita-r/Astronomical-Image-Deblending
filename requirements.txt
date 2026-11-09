@@ -5,3 +5,5 @@ matplotlib
 astropy
 pyyaml
 cripser
+# optional, radio comparison only:
+# bdsf

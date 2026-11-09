@@ -18,9 +18,9 @@ import yaml
 from druid import NotYetImplemented
 from druid.background import Background, estimate_background
 from druid.components import build_components
-from druid.data import ROOT, Sample
+from druid.data import ROOT, Sample, flux_to_mag
 from druid.measure import beam_correct, measure
-from druid.persistence import persistence_diagram
+from druid.persistence import persistence_diagram, prepared_data
 from druid.segmentation import segment
 from druid import plots
 
@@ -67,17 +67,22 @@ def _persistence(s, cfg):
 
 
 def _components(s, cfg):
-    s["components"] = build_components(s["image"].data - s["background"].background, s["diagram"], cfg)
+    data = prepared_data(s["image"], s["background"], cfg["persistence"].get("smooth_sigma"))
+    s["components"] = build_components(data, s["diagram"], cfg)
 
 
 def _segmentation(s, cfg):
-    s["labels"] = segment(s["components"], s["image"].shape, cfg)
+    data = prepared_data(s["image"], s["background"], cfg["persistence"].get("smooth_sigma"))
+    s["labels"] = segment(s["components"], s["image"].shape, cfg, data)
 
 
 def _measure(s, cfg):
     s["catalogue"] = measure(s["image"], s["labels"], s.get("background"), s.get("components"))
     if cfg["measure"]["beam_correction"] and s["image"].beam is not None:
-        s["catalogue"] = beam_correct(s["catalogue"], s["image"].beam)
+        unit = str(s["image"].meta.get("unit") or "").upper()
+        s["catalogue"] = beam_correct(s["catalogue"], s["labels"], s["image"].beam, per_beam="BEAM" in unit)
+        if s["image"].zero_point is not None:
+            s["catalogue"]["mag"] = flux_to_mag(s["catalogue"]["flux"], s["image"].zero_point)
 
 
 STAGES = [

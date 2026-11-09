@@ -1,0 +1,243 @@
+"""Making the injection test (paper Sec. 4) robust.
+
+The single-cutout test rests on one 2000 x 2000 patch and one random
+placement of fake stars. Here we
+
+  robustness   repeat it on a grid of cutouts across the KiDS tile, with
+               several seeds each, and pool the results with error bars;
+  sensitivity  re-run a few cutouts with one setting changed at a time, to
+               show the result does not hinge on one lucky parameter value.
+
+Settings are the ones in config.yaml (paper appendices + the smoothed-noise
+thresholds); they are not tuned on these runs.
+"""
+
+from __future__ import annotations
+
+import copy
+import time
+
+import numpy as np
+import pandas as pd
+
+from druid import evaluate, paper
+from druid.data import available_rows, inject_sources, load_dataset, resolve
+from druid.pipeline import run_pipeline
+
+MAG25 = (24.75, 25.25)
+MAG245 = (24.25, 24.75)
+
+
+# --------------------------------------------------------------------------- #
+# Cutout positions
+# --------------------------------------------------------------------------- #
+def cutout_grid(cfg, n: int, border: int = 1000):
+    """n x n cutout centres (tile pixels) spread over the usable tile: inside
+    the paper's 1000 px border and below the last row on disk."""
+    from astropy.io import fits
+
+    opts = cfg["datasets"]["kids"]
+    path, size = resolve(opts["image"]), opts["cutout_size"]
+    with fits.open(path, memmap=True) as h:
+        ny, nx = h[0].shape
+    top = min(ny - border, available_rows(path))
+    lo_x, hi_x = border + size / 2, nx - border - size / 2
+    lo_y, hi_y = border + size / 2, top - size / 2
+    xs = np.linspace(lo_x, hi_x, n) if n > 1 else [nx / 2]
+    ys = np.linspace(lo_y, hi_y, n) if n > 1 else [min(ny / 2, hi_y)]
+    return [(int(round(x)), int(round(y))) for y in ys for x in xs], (nx, ny, top, border, size)
+
+
+def load_cutout(cfg, center_xy):
+    c = copy.deepcopy(cfg)
+    c["datasets"]["kids"]["cutout_center_xy"] = list(center_xy)
+    c["datasets"]["kids"]["cutout_center_radec"] = None
+    return load_dataset("kids", c)[0]
+
+
+# --------------------------------------------------------------------------- #
+# One run
+# --------------------------------------------------------------------------- #
+def one_run(base, cfg, seed):
+    """Inject, run, match. Returns a dict of summary numbers and the
+    per-star table (input mag, recovered?, measured mag)."""
+    sim = cfg["simulation"]
+    sample = inject_sources(base, sim["n_sources"], sim["mag_min"], sim["mag_max"], seed)
+    state, status = run_pipeline(sample, cfg, raise_errors=True)
+    truth, det = sample.truth["catalogue"], state["catalogue"]
+    ri, di, _ = evaluate.match_catalogues(truth, det, cfg["evaluation"]["match_radius"])
+    stars = pd.DataFrame({"mag": truth["mag"].to_numpy(), "recovered": False, "measured_mag": np.nan})
+    stars.loc[ri, "recovered"] = True
+    stars.loc[ri, "measured_mag"] = det["mag"].to_numpy()[di]
+    return summarise(stars) | {"n_detected": len(det)}, stars
+
+
+def _window(stars, lo, hi):
+    sel = (stars["mag"] >= lo) & (stars["mag"] < hi)
+    return (float(stars.loc[sel, "recovered"].mean()) if sel.any() else np.nan), int(sel.sum())
+
+
+def summarise(stars) -> dict:
+    c25, n25 = _window(stars, *MAG25)
+    c245, n245 = _window(stars, *MAG245)
+    rec = stars[stars["recovered"]]
+    d = rec["measured_mag"] - rec["mag"]
+    return {"completeness_25": c25, "n_25": n25, "completeness_24.5": c245, "n_24.5": n245,
+            "completeness_all": float(stars["recovered"].mean()), "n_injected": len(stars),
+            "dmag_bright": float(np.nanmedian(d[rec["mag"] < 23])) if (rec["mag"] < 23).any() else np.nan,
+            "dmag_faint": float(np.nanmedian(d[rec["mag"] >= 24.5])) if (rec["mag"] >= 24.5).any() else np.nan}
+
+
+# --------------------------------------------------------------------------- #
+# Pooling with error bars
+# --------------------------------------------------------------------------- #
+def pooled_completeness(all_stars: list, bin_width=0.5, n_boot=1000, rng=0) -> pd.DataFrame:
+    """Completeness per magnitude bin, pooled over runs, with a bootstrap over
+    runs (resample whole runs, so cutout-to-cutout differences count)."""
+    rng = np.random.default_rng(rng)
+    mags = np.concatenate([s["mag"].to_numpy() for s in all_stars])
+    edges = np.arange(np.floor(mags.min() / bin_width) * bin_width, mags.max() + bin_width, bin_width)
+    # per run: counts per bin
+    n = np.array([np.histogram(s["mag"], edges)[0] for s in all_stars])
+    k = np.array([np.histogram(s.loc[s["recovered"], "mag"], edges)[0] for s in all_stars])
+    pooled = k.sum(0) / np.maximum(n.sum(0), 1)
+    boots = []
+    for _ in range(n_boot):
+        pick = rng.integers(0, len(all_stars), len(all_stars))
+        boots.append(k[pick].sum(0) / np.maximum(n[pick].sum(0), 1))
+    lo, hi = np.percentile(boots, [16, 84], axis=0)
+    import warnings
+
+    with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # bins with no run having >= 5 stars
+        per_run = np.where(n >= 5, k / np.maximum(n, 1), np.nan)
+        run_std = np.nanstd(per_run, axis=0)
+    return pd.DataFrame({"mag_lo": edges[:-1], "mag_hi": edges[1:], "n": n.sum(0), "recovered": k.sum(0),
+                         "completeness": np.where(n.sum(0) > 0, pooled, np.nan), "p16": lo, "p84": hi,
+                         "run_std": run_std})
+
+
+def bootstrap_window(all_stars: list, lo, hi, n_boot=1000, rng=0):
+    """Pooled completeness in [lo, hi) with a 16-84% bootstrap interval over runs."""
+    rng = np.random.default_rng(rng)
+    k = np.array([((s["mag"] >= lo) & (s["mag"] < hi) & s["recovered"]).sum() for s in all_stars])
+    n = np.array([((s["mag"] >= lo) & (s["mag"] < hi)).sum() for s in all_stars])
+    boots = [k[p].sum() / max(n[p].sum(), 1) for p in (rng.integers(0, len(n), len(n)) for _ in range(n_boot))]
+    return k.sum() / max(n.sum(), 1), *np.percentile(boots, [16, 84]), int(n.sum())
+
+
+# --------------------------------------------------------------------------- #
+# Experiments
+# --------------------------------------------------------------------------- #
+def robustness(cfg, out, grid=3, seeds=3):
+    from druid import plots
+
+    out.mkdir(parents=True, exist_ok=True)
+    centres, tile = cutout_grid(cfg, grid)
+    rows, all_stars = [], []
+    t0 = time.time()
+    for ci, centre in enumerate(centres):
+        base = load_cutout(cfg, centre)
+        for seed in range(seeds):
+            summary, stars = one_run(base, cfg, seed)
+            stars["cutout"], stars["seed"] = ci, seed
+            all_stars.append(stars)
+            rows.append({"cutout": ci, "x": centre[0], "y": centre[1], "seed": seed,
+                         "n_kids_sources": len(base.truth["catalogue"]), **summary})
+            print(f"  cutout {ci + 1}/{len(centres)} at {centre}, seed {seed}: "
+                  f"completeness at 25 = {summary['completeness_25']:.0%} (n={summary['n_25']}), "
+                  f"{time.time() - t0:.0f}s")
+    runs = pd.DataFrame(rows)
+    runs.to_csv(out / "runs.csv", index=False)
+    pd.concat(all_stars).to_csv(out / "injected_stars.csv", index=False)
+    table = pooled_completeness(all_stars, cfg["evaluation"]["mag_bin_width"])
+    table.to_csv(out / "completeness_pooled.csv", index=False)
+
+    c25 = bootstrap_window(all_stars, *MAG25)
+    c245 = bootstrap_window(all_stars, *MAG245)
+    per_cutout = runs.groupby("cutout")["completeness_25"].mean()
+    plots.plot_completeness_band(table, out / "completeness_pooled.png",
+                                 runs=[pooled_completeness([s], cfg["evaluation"]["mag_bin_width"])
+                                       for s in _by_cutout(all_stars)],
+                                 reference=(25.0, paper.SIMULATION["druid_completeness_mag25"]))
+    plots.plot_cutout_layout(tile, centres, per_cutout.to_numpy(), out / "cutouts.png")
+
+    comp = pd.DataFrame([
+        ("runs", f"{len(centres)} cutouts x {seeds} seeds = {len(runs)}", "1 tile"),
+        ("injected stars", f"{int(runs['n_injected'].sum())}", "55 000"),
+        ("completeness at mag 25 (pooled, 16-84% bootstrap over runs)",
+         f"{c25[0]:.0%} [{c25[1]:.0%}, {c25[2]:.0%}] (n={c25[3]})", "83% (ProFound 28%)"),
+        ("completeness at mag 25, spread between cutouts (min-max of cutout means)",
+         f"{per_cutout.min():.0%} - {per_cutout.max():.0%}", "-"),
+        ("completeness at mag 24.5 (pooled)", f"{c245[0]:.0%} [{c245[1]:.0%}, {c245[2]:.0%}] (n={c245[3]})",
+         "ProFound 90%"),
+        ("median measured - input mag, input < 23 (median over runs)", f"{runs['dmag_bright'].median():+.3f}",
+         "tight linear relation (Fig. 5)"),
+        ("median measured - input mag, input >= 24.5 (median over runs)", f"{runs['dmag_faint'].median():+.3f}",
+         "negative: faint sources measured too bright (Fig. 7)"),
+    ], columns=["quantity", "ours", "paper"])
+    return paper.write(comp, out, "Injection test over many cutouts: ours vs DRUID paper Sec. 4.3")
+
+
+def _by_cutout(all_stars):
+    df = pd.concat(all_stars)
+    return [g for _, g in df.groupby("cutout")]
+
+
+SENSITIVITY = [
+    ("baseline (config.yaml)", []),
+    ("lifetime_limit_fraction 1.5", ["persistence.lifetime_limit_fraction=1.5"]),
+    ("lifetime_limit_fraction 2.5", ["persistence.lifetime_limit_fraction=2.5"]),
+    ("smooth_sigma 1.0", ["persistence.smooth_sigma=1.0"]),
+    ("smooth_sigma 2.0", ["persistence.smooth_sigma=2.0"]),
+    ("detection_threshold 2.5", ["persistence.detection_threshold=2.5"]),
+    ("min_area 5", ["components.min_area=5"]),
+    ("match_radius 2.0 px", ["evaluation.match_radius=2.0"]),
+    ("match_radius 3.0 px", ["evaluation.match_radius=3.0"]),
+    ("first_destruction_correction brightest", ["components.first_destruction_correction=brightest"]),
+]
+
+
+def sensitivity(cfg, out, grid=3, seeds=1):
+    """One setting changed at a time, on the diagonal cutouts of the grid."""
+    out.mkdir(parents=True, exist_ok=True)
+    centres, _ = cutout_grid(cfg, grid)
+    centres = centres[::grid + 1] if grid > 1 else centres  # the diagonal: 3 of 9 for a 3x3 grid
+    bases = [load_cutout(cfg, c) for c in centres]
+    rows = []
+    for name, overrides in SENSITIVITY:
+        c = with_overrides(cfg, overrides)
+        stars = []
+        for base in bases:
+            for seed in range(seeds):
+                _, s = one_run(base, c, seed)
+                stars.append(s)
+        c25, lo, hi, n25 = bootstrap_window(stars, *MAG25)
+        allstars = pd.concat(stars)
+        s = summarise(allstars)
+        rows.append({"setting": name, "completeness_25": round(c25, 3), "p16": round(lo, 3), "p84": round(hi, 3),
+                     "n_25": n25, "completeness_24.5": round(s["completeness_24.5"], 3),
+                     "completeness_all": round(s["completeness_all"], 3),
+                     "dmag_faint": round(s["dmag_faint"], 3)})
+        print(f"  {name:40s} completeness at 25 = {c25:.0%} [{lo:.0%}, {hi:.0%}]")
+    table = pd.DataFrame(rows)
+    table.to_csv(out / "sensitivity.csv", index=False)
+    return paper.write(table, out, "Sensitivity of the injection test to one setting at a time",
+                       f"{len(centres)} cutouts x {seeds} seed(s) per setting. Paper: 83% at mag 25.")
+
+
+def with_overrides(cfg, overrides):
+    """Copy of cfg with 'section.key=value' changes applied (same syntax as --set)."""
+    import yaml
+
+    c = copy.deepcopy(cfg)
+    for item in overrides:
+        key, value = item.split("=", 1)
+        *parents, last = key.split(".")
+        node = c
+        for part in parents:
+            node = node[part]
+        if last not in node:
+            raise KeyError(f"unknown config key {key!r}")
+        node[last] = yaml.safe_load(value)
+    return c

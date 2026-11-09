@@ -1,5 +1,5 @@
 """Stage 5: measure every labelled source -> catalogue (DataFrame).
-Measurements are done; the radio beam correction is TODO.
+Includes the radio beam undersampling correction (paper Eq. 5).
 """
 
 from __future__ import annotations
@@ -8,8 +8,7 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 
-from druid import todo
-from druid.data import Beam, Image, flux_to_mag
+from druid.data import FWHM_TO_SIGMA, Beam, Image, flux_to_mag, render_source
 
 
 def measure(image: Image, labels, background=None, components: dict | None = None) -> pd.DataFrame:
@@ -48,8 +47,55 @@ def measure(image: Image, labels, background=None, components: dict | None = Non
     return cat
 
 
-def beam_correct(catalogue: pd.DataFrame, beam: Beam) -> pd.DataFrame:
-    """Radio only: corrected 'flux' (paper Eq. 5); keep the original in 'flux_uncorrected'."""
-    # TODO: implement Eq. 5 with the elliptical Gaussian beam (beam.area is the
-    #       beam area in pixels). Return a new DataFrame, don't modify the input.
-    todo("measure.beam_correct")
+def beam_correction_factor(mask, peak_yx, beam: Beam, bbox=(0, 0)) -> float:
+    """sum(B) / sum(M * B) for a unit-flux model beam B centred on the peak
+    (paper Eq. 5). `mask` may be a cropped mask whose top-left pixel sits at
+    `bbox` = (y0, x0) in the image."""
+    y0, x0 = bbox
+    py, px = peak_yx[0] - y0, peak_yx[1] - x0
+    stamp, (sy, sx) = render_source(mask.shape, px, py, 1.0, beam)  # sums to 1 before cropping
+    inside = float((stamp * mask[sy, sx]).sum())
+    return 1.0 / inside if inside > 0 else np.nan
+
+
+def beam_correct(catalogue: pd.DataFrame, labels, beam: Beam, per_beam: bool = False) -> pd.DataFrame:
+    """Radio only: corrected 'flux' (paper Eq. 5); keep the original in 'flux_uncorrected'.
+
+    For each source a model of the restoring beam (elliptical Gaussian from
+    BMAJ/BMIN/BPA) is centred on its peak. The fraction of that beam falling
+    inside the source mask is how much of a point source the mask would catch;
+    the flux is divided by it: S_c = S_n * sum(B) / sum(M B). This mostly
+    matters for faint sources whose mask is cut off above the noise.
+
+    M is the union of ALL source regions, not just this source's: beam that
+    falls on a neighbouring source is already counted in that neighbour's
+    flux, so only beam falling outside every source (flux lost below the
+    analysis threshold) is made up for. With a source's own mask only, touching
+    sources (e.g. filled islands) would count the shared flux twice.
+
+    per_beam: the image is in Jy/beam, so also convert the summed pixel values
+    to a flux density by dividing by the beam area in pixels (paper Eq. 4).
+    """
+    cat = catalogue.copy()
+    if len(cat) == 0:
+        return cat
+    labels = np.asarray(labels)
+    objects = ndimage.find_objects(labels)
+    factors = []
+    for cid, py, px in zip(cat["id"].astype(int), cat["peak_y"].astype(int), cat["peak_x"].astype(int)):
+        sl = objects[cid - 1] if cid - 1 < len(objects) else None
+        if sl is None:
+            factors.append(np.nan)
+            continue
+        # pad the crop by the beam size so the model beam is not cut off by the bbox
+        pad = int(np.ceil(5 * max(beam.major, beam.minor) * FWHM_TO_SIGMA))
+        y0, y1 = max(sl[0].start - pad, 0), min(sl[0].stop + pad, labels.shape[0])
+        x0, x1 = max(sl[1].start - pad, 0), min(sl[1].stop + pad, labels.shape[1])
+        factors.append(beam_correction_factor(labels[y0:y1, x0:x1] > 0, (py, px), beam, (y0, x0)))
+    scale = 1.0 / beam.area if per_beam else 1.0
+    cat["flux_uncorrected"] = cat["flux"]
+    cat["beam_correction"] = factors
+    cat["flux"] = cat["flux_uncorrected"] * cat["beam_correction"] * scale
+    if "flux_err" in cat:
+        cat["flux_err"] = cat["flux_err"] * cat["beam_correction"] * scale
+    return cat

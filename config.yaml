@@ -3,7 +3,7 @@
 
 background:
   method: mad              # rms | mad | sigma_clip
-  box_size: 50             # pixels
+  box_size: 50             # pixels; null = one global value for the whole image
   filter_size: 3
   sigma_clip: 3.0
   max_iters: 5
@@ -12,17 +12,19 @@ persistence:
   detection_threshold: 5.0      # peaks must be above this x noise
   analysis_threshold: 2.0       # x noise
   lifetime_limit: 0.0           # image units (paper suggests ~ noise sigma)
-  lifetime_limit_fraction: null # paper uses 1.1-1.2 for radio
+  lifetime_limit_fraction: null # keep only birth/death > this (paper: 2 optical, 1.2 radio)
+  smooth_sigma: null            # Gaussian smoothing (pixels) before PH (paper: 1.5 optical, 1 radio)
 
 components:
   min_area: 3                   # pixels
-  first_destruction_correction: true
+  first_destruction_correction: all   # all | brightest | none (see components.py)
 
 segmentation:
-  include_classes: null
+  include_classes: [0, 1, 2]    # classes that count as sources; null = whole hierarchy
+  fill_islands: false           # give leftover island pixels to the nearest source
 
 measure:
-  beam_correction: false        # radio only
+  beam_correction: false        # Eq. 5 beam (radio) / PSF (optical) undersampling correction
 
 simulation:
   n_sources: 150
@@ -43,25 +45,36 @@ datasets:
     seed: 0
     overrides:
       background: {box_size: 16}           # synthetic images are only 64-256 px
-      persistence: {lifetime_limit: 3.0}   # noise sigma = 1; tune once persistence works
+      persistence: {lifetime_limit: 3.0}   # 3 x noise sigma (sigma = 1 here)
+      measure: {beam_correction: true}     # PSF undersampling correction (optical mode)
 
-  # Paper values below come from the paper text; check them against the PDF.
+  # Paper values below are from the paper's appendices (A1/D1 for KiDS, B1 for radio).
   kids:
-    image: data/kids/KiDS_DR4.0_20.4_-34.1_r_sci.fits      # rename to your downloaded file
+    image: data/kids/KiDS_DR4.0_20.4_-34.1_r_sci.fits      # 18708 x 20029, 1.5 GB
     catalogue: data/kids/KiDS_DR4.0_20.4_-34.1_r_src.fits
-    catalogue_columns: {ra: RAJ2000, dec: DECJ2000, mag: MAG_AUTO}   # check real column names
+    catalogue_columns: {ra: ALPHA_J2000, dec: DELTA_J2000, mag: MAG_AUTO}   # checked against the DR4 r-band source list
     cutout_size: 2000
     cutout_center_radec: null    # null = tile centre, else [ra, dec] in degrees
+    cutout_center_xy: null       # or [x, y] in tile pixels (used by --experiment robustness)
     zero_point: null             # set if the header has no zero_point_key
-    zero_point_key: PHOTZP
+    zero_point_key: PHOTZP       # 0.0 in DR4: pixels are scaled so mag = -2.5 log10(flux)
     psf_fwhm_arcsec: 0.83
-    overrides:
-      persistence: {detection_threshold: 2.0}
-      simulation: {mag_min: 18.0, mag_max: 26.0, n_sources: 2000}
+    overrides:   # paper D1 (KiDS catalogue); the injection test (A1) used min_area 3
+      background: {box_size: 50}
+      persistence: {detection_threshold: 2.0, analysis_threshold: 2.0, lifetime_limit_fraction: 2.0,
+                    smooth_sigma: 1.5}
+      components: {min_area: 5}
+      measure: {beam_correction: true}
+      # paper: 55000 sources over the tile minus a 1000 px border = 1.8e-4 per pixel -> ~730 in 2000x2000
+      simulation: {mag_min: 18.0, mag_max: 26.0, n_sources: 730}
 
   dragns:
     directory: data/dragns       # files named <source>.fits
     sources: [3C401, 3C295, 3C438, 3C452, 3C76.1]
-    overrides:
-      persistence: {lifetime_limit_fraction: 1.2}
+    overrides:   # paper B1 (no background map: one global MAD noise per image)
+      background: {box_size: null}
+      persistence: {detection_threshold: 5.0, analysis_threshold: 2.0, lifetime_limit_fraction: 1.2,
+                    smooth_sigma: 1.0}
+      components: {min_area: 3}
+      segmentation: {fill_islands: true}
       measure: {beam_correction: true}

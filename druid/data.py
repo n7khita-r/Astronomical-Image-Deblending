@@ -258,14 +258,19 @@ def read_fits(path, hdu: int = 0, cutout_size: int | None = None, center_xy=None
             x1, y1 = min(x0 + cutout_size, shape[1]), min(y0 + cutout_size, shape[0])
         else:
             x0, y0, x1, y1 = 0, 0, shape[1], shape[0]
+        rows = available_rows(path, hdu)
+        if y1 > rows:
+            raise ValueError(f"{path.name} is incomplete: only rows 0-{rows - 1} are on disk, but the "
+                             f"cutout needs rows {y0}-{y1 - 1}. Move the cutout down or re-download the file.")
         lead = (0,) * (h.header["NAXIS"] - 2)  # radio cubes are often (1, 1, ny, nx)
         data = np.array(h.section[lead + (slice(y0, y1), slice(x0, x1))], dtype=float)
     wcs = wcs[y0:y1, x0:x1]
 
     scale = float(np.mean(np.abs(proj_plane_pixel_scales(wcs))) * 3600) if wcs.has_celestial else None
     beam = None
-    if scale and "BMAJ" in header and "BMIN" in header:
-        beam = Beam(header["BMAJ"] * 3600 / scale, header["BMIN"] * 3600 / scale, header.get("BPA", 0.0))
+    restoring = _header_beam(header)  # (BMAJ, BMIN, BPA) in degrees
+    if scale and restoring:
+        beam = Beam(restoring[0] * 3600 / scale, restoring[1] * 3600 / scale, restoring[2])
     elif scale and psf_fwhm_arcsec:
         beam = Beam.circular(psf_fwhm_arcsec / scale)
     if zero_point is None and zero_point_key and zero_point_key in header:
@@ -274,13 +279,51 @@ def read_fits(path, hdu: int = 0, cutout_size: int | None = None, center_xy=None
                  {"source_file": str(path), "cutout_origin_xy": (x0, y0), "unit": header.get("BUNIT")})
 
 
+def available_rows(path, hdu: int = 0) -> int:
+    """How many image rows are actually in the file. Less than NAXIS2 when
+    the download stopped early (FITS stores the image row by row from y = 0)."""
+    import os
+
+    from astropy.io import fits
+
+    with fits.open(resolve(path), memmap=True) as hdul:
+        h = hdul[hdu]
+        ny, nx = h.shape[-2], h.shape[-1]
+        start = hdul.fileinfo(hdu)["datLoc"]
+        planes = int(np.prod(h.shape[:-2])) if len(h.shape) > 2 else 1
+    if planes != 1:
+        return ny
+    row_bytes = nx * abs(h.header["BITPIX"]) // 8
+    return int(min(ny, max(0, os.path.getsize(resolve(path)) - start) // row_bytes))
+
+
+def _header_beam(header):
+    """Restoring beam (BMAJ, BMIN, BPA), degrees. Old AIPS images (e.g. the
+    Atlas of DRAGNs maps) have no BMAJ keyword and only record the beam in a
+    HISTORY line like 'AIPS CLEAN BMAJ= 9.7E-05 BMIN= 9.7E-05 BPA= 0.00';
+    the last such line wins."""
+    import re
+
+    if "BMAJ" in header and "BMIN" in header:
+        return float(header["BMAJ"]), float(header["BMIN"]), float(header.get("BPA", 0.0))
+    pattern = re.compile(r"BMAJ=\s*([-+.\dEe]+)\s+BMIN=\s*([-+.\dEe]+)\s+BPA=\s*([-+.\dEe]+)")
+    found = None
+    for line in header.get("HISTORY", []):
+        m = pattern.search(str(line))
+        if m:
+            found = tuple(float(v) for v in m.groups())
+    return found
+
+
 def read_catalogue(path, columns: dict, image: Image, hdu: int = 1) -> pd.DataFrame:
     """Survey catalogue (FITS table) -> DataFrame with our column names
     (columns maps ours -> theirs), restricted to the image footprint, with x, y."""
     from astropy.table import Table
 
     t = Table.read(resolve(path), hdu=hdu)
-    df = pd.DataFrame({ours: np.asarray(t[theirs]) for ours, theirs in columns.items()})
+    # FITS tables are big-endian; pandas cannot index those, so convert to native order.
+    native = lambda a: a.astype(a.dtype.newbyteorder("="))  # noqa: E731
+    df = pd.DataFrame({ours: native(np.asarray(t[theirs])) for ours, theirs in columns.items()})
     x, y = image.wcs.world_to_pixel_values(df["ra"].to_numpy(), df["dec"].to_numpy())
     df["x"], df["y"] = x, y
     inside = (x >= 0) & (x < image.shape[1]) & (y >= 0) & (y < image.shape[0])
@@ -303,7 +346,7 @@ def load_dataset(spec: str, cfg: dict) -> list[Sample]:
         scenes = arg.split(",") if arg else SCENES
         return [make_scene(s, opts.get("seed", 0)) for s in scenes]
     if name == "kids":
-        img = read_fits(opts["image"], cutout_size=opts.get("cutout_size"),
+        img = read_fits(opts["image"], cutout_size=opts.get("cutout_size"), center_xy=opts.get("cutout_center_xy"),
                         center_radec=opts.get("cutout_center_radec"), zero_point=opts.get("zero_point"),
                         zero_point_key=opts.get("zero_point_key"), psf_fwhm_arcsec=opts.get("psf_fwhm_arcsec"))
         truth = None

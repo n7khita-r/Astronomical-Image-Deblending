@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from druid import evaluate, plots
+from druid import evaluate, paper, plots
 from druid.baselines import run_profound, run_pybdsf
 from druid.data import ROOT, inject_sources, load_dataset
 from druid.pipeline import STAGE_NAMES, load_config, run_pipeline, status_table
@@ -28,7 +28,10 @@ from druid.pipeline import STAGE_NAMES, load_config, run_pipeline, status_table
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dataset", default=None, help="synthetic, synthetic:pair,nested, kids, dragns, dragns:3C401, or a file")
-    p.add_argument("--experiment", choices=["simulation", "radio"])
+    p.add_argument("--experiment", choices=["simulation", "radio", "robustness", "sensitivity"],
+                   help="robustness / sensitivity: the KiDS injection test over many cutouts (druid/robustness.py)")
+    p.add_argument("--grid", type=int, default=3, help="robustness/sensitivity: N x N cutouts (default 3)")
+    p.add_argument("--seeds", type=int, default=None, help="robustness/sensitivity: seeds per cutout (3 / 1)")
     p.add_argument("--until", choices=STAGE_NAMES, help="stop after this stage")
     p.add_argument("--seed", nargs="+", default=[], choices=["background", "segmentation"],
                    help="take these stages from ground truth instead of running them")
@@ -36,11 +39,22 @@ def main():
     p.add_argument("--no-png", action="store_true")
     args = p.parse_args()
 
-    default = {"simulation": "synthetic:blank", "radio": "dragns"}.get(args.experiment, "synthetic")
+    default = {"simulation": "synthetic:blank", "radio": "dragns", "robustness": "kids",
+               "sensitivity": "kids"}.get(args.experiment, "synthetic")
     dataset = args.dataset or default
     cfg = load_config(dataset, args.overrides + (["output.png=false"] if args.no_png else []))
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     out = ROOT / cfg["output"]["dir"] / f"{stamp}_{args.experiment or dataset.replace(':', '_')}"
+    if args.experiment in ("robustness", "sensitivity"):
+        from druid import robustness
+
+        if dataset != "kids":
+            p.error("robustness / sensitivity run on --dataset kids")
+        fn = robustness.robustness if args.experiment == "robustness" else robustness.sensitivity
+        seeds = args.seeds or (3 if args.experiment == "robustness" else 1)
+        print("\n" + fn(cfg, out, grid=args.grid, seeds=seeds))
+        print(f"\nOutputs saved in {out}")
+        return
     samples = load_dataset(dataset, cfg)
 
     if args.experiment == "simulation":
@@ -79,28 +93,67 @@ def simulation(base, cfg, out, seed):
     plots.plot_completeness(comp, out / "completeness.png")
     plots.plot_magnitude_difference(true_mag, meas_mag, diff, out / "magnitude_difference.png")
     plots.plot_detections(sample.image, out / "detections.png", det, truth)
-    print(f"\ninjected {len(truth)}, detected {len(det)}, matched {len(ri)}")
+    plots.plot_magnitude_histograms(truth["mag"], true_mag, meas_mag, out / "magnitude_histograms.png")
+    if "flux_err" in det:
+        snr = (det["flux"] / det["flux_err"]).to_numpy()[di]
+        plots.plot_magnitude_difference_snr(snr, true_mag, meas_mag, out / "magnitude_difference_snr.png")
+    print(f"\ninjected {len(truth)}, detected {len(det)}, matched {len(ri)}\n")
+    print(paper.write(paper.simulation_table(truth["mag"], matched, true_mag, meas_mag), out,
+                      "Injection test: ours vs DRUID paper Sec. 4.3"))
 
 
 def radio(samples, cfg, out, seed):
     """Paper experiment 2: DRUID vs PyBDSF vs ProFound residuals on 3CR sources."""
-    summary = {}
+    summary, pooled, druid_cats, pybdsf_cats = {}, {}, {}, {}
     for s in samples:
         state, status = run_pipeline(s, cfg, out, seed=seed)
         print(status_table({s.name: status}))
-        labels = {"druid": state["labels"]} if "labels" in state else {}
+        bg = state.get("background")
+        if bg is None:
+            print("  no background map, skipping residuals")
+            continue
+        # (labels, method's own residual or None): segmentation methods are
+        # scored on the image with their source pixels masked, PyBDSF on
+        # image - Gaussian model, as in the paper.
+        found = {"druid": (state["labels"], None)} if "labels" in state else {}
+        if "catalogue" in state:
+            druid_cats[s.name] = state["catalogue"]
         for name, fn in (("pybdsf", run_pybdsf), ("profound", run_profound)):
             try:
-                labels[name] = fn(s.image.meta.get("source_file"), out / s.name / name)[0]
+                labels, cat, own_res = fn(s.image.meta.get("source_file"), out / s.name / name)
+                found[name] = (labels, own_res)
+                if name == "pybdsf":
+                    pybdsf_cats[s.name] = cat
+                (out / s.name / name).mkdir(parents=True, exist_ok=True)
+                cat.to_csv(out / s.name / name / "catalogue.csv", index=False)
+                print(f"  {name}: {len(cat)} sources")
             except (NotImplementedError, ImportError) as exc:
                 print(f"  {name}: skipped ({exc})")
-        bg = state.get("background")
-        res = {k: evaluate.residual(s.image.data, lab, bg.background if bg else None) for k, lab in labels.items()}
+            except Exception as exc:  # a baseline failing should not lose the other results
+                print(f"  {name}: FAILED ({type(exc).__name__}: {exc})")
+        res = {}
+        for name, (labels, own_res) in found.items():
+            r = (own_res - bg.background) if own_res is not None else evaluate.residual(s.image.data, labels, bg.background)
+            res[name] = r / bg.noise  # in units of the local noise (paper Fig. 9)
+            pooled.setdefault(name, []).append(res[name][np.isfinite(res[name])])
         if res:
             plots.plot_residuals(res, out / s.name / "residuals.png")
-        sigma = float(np.median(bg.noise)) if bg else None
-        summary[s.name] = {k: evaluate.residual_stats(r, sigma) for k, r in res.items()}
+        summary[s.name] = {k: evaluate.residual_stats(r, 1.0) for k, r in res.items()}
+    if pooled:  # all sources combined, as in paper Fig. 9
+        summary["all"] = {k: evaluate.residual_stats(np.concatenate(v), 1.0) for k, v in pooled.items()}
+        plots.plot_residual_distributions({k: np.concatenate(v) for k, v in pooled.items()},
+                                          out / "residual_distribution.png")
     (out / "residual_stats.json").write_text(json.dumps(summary, indent=2))
+    for name, st in summary.get("all", {}).items():
+        print(f"  {name:9s} residual/noise: std {st.get('std', np.nan):.2f}  skew {st.get('skew', np.nan):.2f}  "
+              f"frac > 3 sigma {st.get('frac_above_3sigma', np.nan):.4f}")
+    if druid_cats:
+        notes = ("Paper Table 3 'S (Jy)' values are sums of Jy/beam pixel values; compare them with "
+                 "druid_pixel_sum. druid_S_Jy / pybdsf_S_Jy are flux densities (divided by the beam area, Eq. 4). "
+                 "Paper Fig. 9 (residuals) is qualitative: DRUID close to Gaussian, PyBDSF over/under-subtracts; "
+                 "see residual_stats.json.")
+        print("\n" + paper.write(paper.radio_table(druid_cats, pybdsf_cats), out,
+                                  "3CR radio sources: ours vs DRUID paper Table 3", notes))
 
 
 if __name__ == "__main__":

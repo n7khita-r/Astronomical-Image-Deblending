@@ -7,5 +7,5 @@ class NotYetImplemented(NotImplementedError):
 
 def todo(what: str):
     """Placeholder body for unimplemented functions. The pipeline shows the
-    stage as TODO and the tests skip instead of failing."""
+    stage as TODO instead of failing."""
     raise NotYetImplemented(what)

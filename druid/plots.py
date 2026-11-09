@@ -137,6 +137,98 @@ def plot_magnitude_difference(true_mag, measured_mag, table, path):
     _save(fig, path)
 
 
+def plot_completeness_band(table, path, runs=(), reference=None):
+    """Pooled completeness with its 16-84% bootstrap band; thin lines are the
+    individual cutouts; `reference` = (mag, completeness) from the paper."""
+    fig, ax = plt.subplots(figsize=(6, 4))
+    for r in runs:
+        ax.plot(0.5 * (r["mag_lo"] + r["mag_hi"]), r["completeness"], c="0.75", lw=0.8)
+    x = 0.5 * (table["mag_lo"] + table["mag_hi"])
+    ax.fill_between(x, table["p16"], table["p84"], color="tab:blue", alpha=0.25, lw=0)
+    ax.plot(x, table["completeness"], "o-", c="tab:blue", ms=3, label="ours, pooled (16-84% band)")
+    if runs:
+        ax.plot([], [], c="0.75", lw=0.8, label="single cutouts")
+    if reference:
+        ax.plot(*reference, "*", c="tab:red", ms=12, label="paper (DRUID)")
+    ax.set(ylim=(-0.02, 1.05), xlabel="input magnitude", ylabel="completeness")
+    ax.legend(fontsize=8, loc="lower left")
+    _save(fig, path)
+
+
+def plot_cutout_layout(tile, centres, values, path):
+    """Where the cutouts sit on the tile, coloured by their completeness at mag 25."""
+    nx, ny, top, border, size = tile
+    fig, ax = plt.subplots(figsize=(5, 5.3))
+    ax.add_patch(plt.Rectangle((0, 0), nx, ny, fill=False, ec="k"))
+    ax.add_patch(plt.Rectangle((border, border), nx - 2 * border, ny - 2 * border, fill=False, ec="0.5", ls="--"))
+    if top < ny:
+        ax.add_patch(plt.Rectangle((0, top), nx, ny - top, color="0.85", lw=0))
+        ax.text(nx / 2, (top + ny) / 2, "not downloaded", ha="center", va="center", fontsize=8)
+    cmap = plt.get_cmap("viridis")
+    for (cx, cy), v in zip(centres, values):
+        ax.add_patch(plt.Rectangle((cx - size / 2, cy - size / 2), size, size, color=cmap(v), alpha=0.8))
+        ax.text(cx, cy, f"{v:.0%}", ha="center", va="center", fontsize=8, color="w")
+    ax.set(xlim=(-200, nx + 200), ylim=(-200, ny + 200), aspect="equal", xlabel="x (px)", ylabel="y (px)",
+           title="cutouts: completeness at mag 25")
+    _save(fig, path)
+
+
+def plot_magnitude_histograms(injected_mag, recovered_true_mag, recovered_measured_mag, path, bin_width=0.25):
+    """Paper Fig. 4: magnitudes of the injected sources against those of the
+    recovered ones (by input magnitude, and as measured)."""
+    fig, ax = plt.subplots(figsize=(6, 4))
+    mags = np.concatenate([np.asarray(injected_mag, float), np.asarray(recovered_measured_mag, float)])
+    mags = mags[np.isfinite(mags)]
+    bins = np.arange(np.floor(mags.min()), np.ceil(mags.max()) + bin_width, bin_width)
+    ax.hist(injected_mag, bins=bins, histtype="stepfilled", color="0.85", label=f"injected ({len(injected_mag)})")
+    ax.hist(recovered_true_mag, bins=bins, histtype="step", lw=1.5, color="tab:blue",
+            label=f"recovered, input mag ({len(recovered_true_mag)})")
+    ax.hist(np.asarray(recovered_measured_mag, float)[np.isfinite(recovered_measured_mag)], bins=bins,
+            histtype="step", lw=1.5, ls="--", color="tab:orange", label="recovered, measured mag")
+    ax.set(xlabel="AB magnitude", ylabel="number of sources")
+    ax.legend(fontsize=8, loc="upper left")
+    _save(fig, path)
+
+
+def plot_magnitude_difference_snr(snr, true_mag, measured_mag, path):
+    """Paper Fig. 7: (measured - input) magnitude against signal-to-noise,
+    with the running median."""
+    snr, diff = np.asarray(snr, float), np.asarray(measured_mag, float) - np.asarray(true_mag, float)
+    ok = np.isfinite(snr) & np.isfinite(diff) & (snr > 0)
+    snr, diff = snr[ok], diff[ok]
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.scatter(snr, diff, s=4, alpha=0.4, color="tab:blue")
+    if len(snr) > 10:
+        edges = np.logspace(np.log10(snr.min()), np.log10(snr.max()), 15)
+        mid, med = [], []
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            d = diff[(snr >= lo) & (snr < hi)]
+            if len(d) >= 5:
+                mid.append(np.sqrt(lo * hi))
+                med.append(np.median(d))
+        ax.plot(mid, med, "o-", c="k", ms=3, label="running median")
+        ax.legend(fontsize=8)
+    ax.axhline(0, c="0.5", lw=0.8)
+    ax.set(xscale="log", xlabel="SNR (flux / flux error)", ylabel="measured - input magnitude",
+           ylim=(np.clip(np.percentile(diff, 1), -3, 0) - 0.1, np.clip(np.percentile(diff, 99), 0, 3) + 0.1)
+           if len(diff) else None)
+    _save(fig, path)
+
+
+def plot_residual_distributions(values: dict, path, lim=10.0):
+    """Paper Fig. 9: histograms of noise-normalised residuals (pooled over
+    images), one line per method, against a unit Gaussian."""
+    fig, ax = plt.subplots(figsize=(6, 4))
+    bins = np.linspace(-lim, lim, 161)
+    for name, v in values.items():
+        ax.hist(np.clip(v, -lim, lim), bins=bins, density=True, histtype="step", lw=1.5, label=name)
+    x = 0.5 * (bins[1:] + bins[:-1])
+    ax.plot(x, np.exp(-0.5 * x ** 2) / np.sqrt(2 * np.pi), "k--", lw=1, label="N(0, 1)")
+    ax.set(yscale="log", ylim=(1e-5, 1), xlabel="residual / local noise", ylabel="density")
+    ax.legend(fontsize=8)
+    _save(fig, path)
+
+
 def plot_residuals(residuals: dict, path):
     """One column per method: residual image on top, its histogram below."""
     n = len(residuals)

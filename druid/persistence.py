@@ -7,6 +7,10 @@ component (birth >= death), with thresholds and lifetime cuts applied.
 cripser computes a SUBLEVEL filtration (low values first), so the image must be
 transformed before the call (filtration_input) and the result mapped back
 (to_image_convention).
+
+cripser conventions (checked on small arrays): locations come back as
+(row, col); 0-dim homology uses 4-connectivity (pixels touching only at a
+corner are separate); the component that never dies has death ~1.8e308.
 """
 
 from __future__ import annotations
@@ -14,8 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy import ndimage
 
-from druid import todo
 from druid.background import Background
 from druid.data import Image
 
@@ -41,8 +45,7 @@ class Diagram:
 
 
 def compute_persistence(array) -> Diagram:
-    """0-dim cubical persistent homology with cripser (done). Locations are (row, col);
-    tests/test_stages.py::test_cripser_axis_order checks that."""
+    """0-dim cubical persistent homology with cripser (done). Locations are (row, col)."""
     import cripser
 
     pairs = np.asarray(cripser.computePH(np.ascontiguousarray(array, dtype=float), maxdim=0))
@@ -55,36 +58,100 @@ def compute_persistence(array) -> Diagram:
     return Diagram(pairs[:, 1], death, pairs[:, 3:5].astype(int), death_yx, "filtration")
 
 
-def filtration_input(image: Image, background: Background):
+def prepared_data(image: Image, background: Background, smooth_sigma=None):
+    """Background-subtracted image (optionally Gaussian smoothed) that the
+    filtration runs on. Stage 3 must cut its masks from this same array, so
+    the pipeline calls this function for both stages."""
+    data = image.data - background.background
+    if smooth_sigma:
+        nan = ~np.isfinite(data)
+        data = ndimage.gaussian_filter(np.where(nan, 0.0, data), float(smooth_sigma))
+        data[nan] = np.nan
+    return data
+
+
+def filtration_input(image: Image, background: Background, smooth_sigma=None):
     """Array to give cripser so the brightest pixels enter first.
-    Returns (array, info); info records what was done so it can be undone."""
-    # TODO: subtract the background, negate, push NaNs to the end of the
-    #       filtration; record all of it in `info`.
-    todo("persistence.filtration_input")
+    Returns (array, info); info records what was done so it can be undone.
+
+    Background is subtracted, the result negated (cripser adds low values
+    first, we want bright first), and NaN pixels are set just above the
+    largest finite value so they enter at the very end of the filtration and
+    cannot create or merge any component above the detection threshold.
+    """
+    data = prepared_data(image, background, smooth_sigma)
+    array = -data
+    nan = ~np.isfinite(array)
+    nan_value = None
+    if nan.any():
+        finite = array[~nan]
+        nan_value = float(finite.max() + 1.0) if finite.size else 0.0
+        array = np.where(nan, nan_value, array)
+    info = {"background_subtracted": True, "negated": True, "smooth_sigma": smooth_sigma,
+            "nan_value": nan_value, "n_nan": int(nan.sum())}
+    return array, info
 
 
 def to_image_convention(diagram: Diagram, info: dict) -> Diagram:
-    # TODO: undo the transforms in `info` so birth/death are image intensities;
-    #       set convention="image". Decide what the never-dying component's
-    #       death should be (e.g. the analysis threshold).
-    todo("persistence.to_image_convention")
+    """Undo the negation so birth/death are background-subtracted intensities
+    (birth >= death). The never-dying component gets death = -inf here;
+    apply_thresholds then raises it to the analysis threshold, which is the
+    level its region (the whole island) is cut at."""
+    if diagram.convention == "image":
+        return diagram
+    sign = -1.0 if info.get("negated", True) else 1.0
+    birth, death = sign * diagram.birth, sign * diagram.death  # +inf death -> -inf
+    out = Diagram(birth, death, diagram.birth_yx.copy(), diagram.death_yx.copy(), "image")
+    if info.get("nan_value") is not None:  # components born on NaN pixels are not real
+        out = out.subset(diagram.birth != info["nan_value"])
+    return out
+
+
+def _noise_at(noise, yx):
+    yx = np.asarray(yx, dtype=int).reshape(-1, 2)
+    if yx.size == 0:
+        return np.zeros(0)
+    return noise[np.clip(yx[:, 0], 0, noise.shape[0] - 1), np.clip(yx[:, 1], 0, noise.shape[1] - 1)]
 
 
 def apply_thresholds(diagram: Diagram, background: Background, cfg: dict) -> Diagram:
-    # TODO: keep peaks with birth > detection_threshold * noise (at the peak);
-    #       treat deaths below analysis_threshold * noise (paper Sec. 3).
-    todo("persistence.apply_thresholds")
+    """Paper Sec. 3.1.1 (iii): drop components whose peak is not above
+    detection_threshold x noise (noise read at the peak pixel), then raise any
+    death below analysis_threshold x noise up to that value. Deaths are
+    compared with the noise at the death pixel; the never-dying component uses
+    the noise at its peak. Rows left with birth <= death are dropped.
+    When the image is smoothed first, sigma is the smoothed image's noise."""
+    det, ana = cfg["detection_threshold"], cfg["analysis_threshold"]
+    noise = background.threshold_noise  # noise of the (possibly smoothed) image being thresholded
+    keep = diagram.birth > det * _noise_at(noise, diagram.birth_yx)
+    d = diagram.subset(keep)
+    if len(d) == 0:
+        return d
+    never = d.death_yx[:, 0] < 0
+    ref_yx = np.where(never[:, None], d.birth_yx, d.death_yx)
+    floor = ana * _noise_at(noise, ref_yx)
+    death = np.where(~np.isfinite(d.death) | (d.death < floor), floor, d.death)
+    d = Diagram(d.birth, death, d.birth_yx, d.death_yx, d.convention)
+    return d.subset(d.birth > d.death)
 
 
 def lifetime_filter(diagram: Diagram, lifetime_limit=0.0, lifetime_limit_fraction=None) -> Diagram:
-    # TODO: drop components with birth - death < lifetime_limit, and the
-    #       paper's fractional peak-to-trough cut (lifetime_limit_fraction).
-    todo("persistence.lifetime_filter")
+    """Paper Sec. 3.1.2: keep components with birth - death > lifetime_limit
+    and, if given, birth / death > lifetime_limit_fraction (the peak must be
+    that many times brighter than the trough where it merges)."""
+    keep = (diagram.birth - diagram.death) > (lifetime_limit or 0.0)
+    if lifetime_limit_fraction is not None:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = diagram.birth / diagram.death
+        # The ratio only means something for a positive trough; with death <= 0
+        # (analysis threshold at or below the background) the cut is skipped.
+        keep &= (diagram.death <= 0) | (ratio > lifetime_limit_fraction)
+    return diagram.subset(keep)
 
 
 def persistence_diagram(image: Image, background: Background, cfg: dict) -> Diagram:
     c = cfg["persistence"]
-    array, info = filtration_input(image, background)
+    array, info = filtration_input(image, background, c.get("smooth_sigma"))
     d = to_image_convention(compute_persistence(array), info)
     d = apply_thresholds(d, background, c)
     return lifetime_filter(d, c["lifetime_limit"], c["lifetime_limit_fraction"])
