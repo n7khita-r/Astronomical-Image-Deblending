@@ -21,6 +21,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.colors import ListedColormap, PowerNorm  # noqa: E402
+from scipy import ndimage  # noqa: E402
 
 from druid.data import load_dataset, make_scene  # noqa: E402
 from druid.evaluate import residual  # noqa: E402
@@ -44,7 +45,7 @@ def _norm(data):
     v = data[np.isfinite(data)]
     if v.size == 0:
         return PowerNorm(0.5, 0, 1)
-    lo, hi = np.percentile(v, [5, 99.8])
+    lo, hi = np.percentile(v, [50, 99.8])  # median (sky) -> white
     return PowerNorm(0.5, vmin=lo, vmax=hi if hi > lo else lo + 1, clip=True)
 
 
@@ -75,31 +76,37 @@ def panel_segmentation(ax, data, labels, catalogue=None, window=None, title="seg
     ax.set_xticks([]), ax.set_yticks([])
 
 
-def panel_diagram(ax, comps, noise=None, cfg=None):
-    """Components' (birth, death), coloured by class; dashed lines = thresholds."""
-    b = np.array([c.birth for c in comps])
-    d = np.array([c.death for c in comps])
-    cls = [c.cls for c in comps]
-    for k in sorted(set(cls)):
-        sel = np.array(cls) == k
-        ax.scatter(b[sel], d[sel], s=28, color=CLASS_COLOURS.get(k, "k"), edgecolor="white", lw=0.6,
+def panel_diagram(ax, comps, sigma, cfg=None):
+    """Components' (birth, death) in units of the noise sigma, log axes,
+    coloured by class; dashed line = detection threshold."""
+    floor = 0.5  # log axes: anything below half a sigma is drawn at the floor
+    b = np.maximum(np.array([c.birth for c in comps]) / sigma, floor)
+    d = np.maximum(np.array([c.death for c in comps]) / sigma, floor)
+    cls = np.array([c.cls for c in comps])
+    for k in sorted(set(cls.tolist())):
+        sel = cls == k
+        ax.scatter(b[sel], d[sel], s=26, color=CLASS_COLOURS.get(k, "k"), edgecolor="white", lw=0.6,
                    label=CLASS_NAMES.get(k, str(k)), zorder=3)
-    lo, hi = min(d.min(), 0), b.max() * 1.05
+    lo, hi = floor * 0.8, b.max() * 1.5
     ax.plot([lo, hi], [lo, hi], ":", color="0.5", lw=0.8)
-    if noise is not None and cfg is not None:
-        det = cfg["persistence"]["detection_threshold"] * noise
-        ax.axvline(det, color="tab:red", ls="--", lw=0.8, label="detection threshold")
-    ax.set_xlabel("birth (peak level)", fontsize=8)
-    ax.set_ylabel("death (merge level)", fontsize=8)
+    if cfg is not None:
+        ax.axvline(cfg["persistence"]["detection_threshold"], color="tab:red", ls="--", lw=0.8,
+                   label="detection threshold")
+    ax.set_xscale("log"), ax.set_yscale("log")
+    ax.set_xlim(lo, hi), ax.set_ylim(lo, hi)
+    ax.set_xlabel(r"birth (peak level, $\sigma$)", fontsize=8)
+    ax.set_ylabel(r"death (merge level, $\sigma$)", fontsize=8)
     ax.tick_params(labelsize=7)
     ax.set_title("persistence diagram", fontsize=9)
     ax.legend(fontsize=6.5, loc="upper left", framealpha=0.9, edgecolor="none")
 
 
-def panel_tree(ax, comps_all, ids):
-    """Component tree: each component is a bar from its death to its birth
-    level, joined to its parent at its death level; colour = class."""
-    sub = {k: comps_all[k] for k in ids}
+def panel_tree(ax, comps_all, ids, sigma, max_leaves=10):
+    """Component tree in units of the noise sigma (log axis): each component
+    is a bar from its death to its birth level, joined to its parent at its
+    death level; colour = class. Only the `max_leaves` most persistent are drawn."""
+    keep = sorted(ids, key=lambda k: comps_all[k].birth - comps_all[k].death, reverse=True)[:max_leaves]
+    sub = {k: comps_all[k] for k in keep}
     order = []
 
     def visit(cid):
@@ -111,18 +118,25 @@ def panel_tree(ax, comps_all, ids):
     for c in sorted((c for c in sub.values() if c.parent not in sub), key=lambda c: -c.birth):
         visit(c.id)
     pos = {k: i for i, k in enumerate(order)}
+    floor = 0.5
+    lvl = lambda v: max(v / sigma, floor)  # noqa: E731
     for k in order:
         c = sub[k]
-        ax.plot([pos[k]] * 2, [c.death, c.birth], color=CLASS_COLOURS.get(c.cls, "k"), lw=3,
+        ax.plot([pos[k]] * 2, [lvl(c.death), lvl(c.birth)], color=CLASS_COLOURS.get(c.cls, "k"), lw=4,
                 solid_capstyle="butt")
         if c.parent in pos:
-            ax.plot([pos[k], pos[c.parent]], [c.death] * 2, color="0.6", lw=0.8)
-    ax.set_xticks(range(len(order)))
-    ax.set_xticklabels([f"{k}\n(cl {sub[k].cls})" for k in order], fontsize=6)
-    ax.set_xlim(-0.6, len(order) - 0.4)
-    ax.set_ylabel("intensity", fontsize=8)
+            ax.plot([pos[k], pos[c.parent]], [lvl(c.death)] * 2, color="0.6", lw=0.8)
+    ax.set_yscale("log")
+    ax.set_ylim(floor * 0.8, max(lvl(c.birth) for c in sub.values()) * 1.5)
+    ax.set_xticks([])
+    ax.set_xlim(-0.7, len(order) - 0.3)
+    ax.set_ylabel(r"intensity ($\sigma$)", fontsize=8)
     ax.tick_params(axis="y", labelsize=7)
-    ax.set_title("component tree", fontsize=9)
+    shown = "" if len(ids) <= max_leaves else f" ({max_leaves} most persistent of {len(ids)})"
+    ax.set_title("component tree" + shown, fontsize=9)
+    for k in sorted({c.cls for c in sub.values()}):
+        ax.plot([], [], color=CLASS_COLOURS.get(k, "k"), lw=4, label=CLASS_NAMES.get(k, str(k)))
+    ax.legend(fontsize=6.5, loc="lower right", framealpha=0.9, edgecolor="none")
 
 
 def panel_residual(ax, res, title="residual / noise", lim=5):
@@ -147,8 +161,10 @@ def _square_window(bbox, shape, pad=8, min_size=24):
 
 
 def pick_blends(state, n=3, min_size=12, max_size=120):
-    """Islands holding 2+ sources, of a size that shows well when zoomed.
-    Prefers islands with more sources, then brighter ones."""
+    """Islands holding 2+ sources whose second-brightest peak is at least 10%
+    of the brightest (a real blend, not a bright star with a faint speck), of
+    a size that shows well when zoomed. Prefers more sources, then more
+    comparable peaks, then brighter islands."""
     comps, labels = state["components"], state["labels"]
     sources_in = {}
     for sid in np.unique(labels[labels > 0]):
@@ -160,10 +176,12 @@ def pick_blends(state, n=3, min_size=12, max_size=120):
         if root is None or root.bbox is None or len(srcs) < 2:
             continue
         h, w = root.bbox[1] - root.bbox[0], root.bbox[3] - root.bbox[2]
-        if min_size <= max(h, w) <= max_size:
-            cands.append((min(len(srcs), 4), root.birth, island))
+        births = sorted((comps[s].birth for s in srcs), reverse=True)
+        ratio = births[1] / births[0] if births[0] > 0 else 0  # 2nd peak vs brightest
+        if min_size <= max(h, w) <= max_size and ratio >= 0.1:
+            cands.append((min(len(srcs), 3), round(ratio, 1), root.birth, island))
     cands.sort(reverse=True)
-    return [c[2] for c in cands[:n]]
+    return [c[-1] for c in cands[:n]]
 
 
 def blends_figure(sample, cfg, path, n=3, state=None):
@@ -174,16 +192,16 @@ def blends_figure(sample, cfg, path, n=3, state=None):
         print("  examples: no blended islands found")
         return None
     comps = state["components"]
-    fig, axes = plt.subplots(len(islands), 4, figsize=(13, 3.3 * len(islands)), squeeze=False,
-                             gridspec_kw={"width_ratios": [1, 1, 1.15, 1.15]})
+    fig, axes = plt.subplots(len(islands), 4, figsize=(13, 3.4 * len(islands)), squeeze=False,
+                             gridspec_kw={"width_ratios": [1, 1, 1.15, 1.15]}, layout="constrained")
     for r, island in enumerate(islands):
         win = _square_window(comps[island].bbox, data.shape)
         ids = [k for k, c in comps.items() if c.island == island]
         panel_image(axes[r, 0], data, f"island {island}: image", win)
         panel_segmentation(axes[r, 1], data, state["labels"], state["catalogue"], win, "DRUID")
-        noise = float(np.median(state["background"].threshold_noise[win]))
-        panel_diagram(axes[r, 2], [comps[k] for k in ids], noise, cfg)
-        panel_tree(axes[r, 3], comps, ids)
+        sigma = float(np.median(state["background"].threshold_noise[win]))
+        panel_diagram(axes[r, 2], [comps[k] for k in ids], sigma, cfg)
+        panel_tree(axes[r, 3], comps, ids, sigma)
     _save(fig, path)
     return path
 
@@ -202,24 +220,30 @@ def overview_figure(sample, cfg, path, size=500, state=None):
 
 
 def stages_figure(sample, cfg, path, state=None):
-    """One image through the pipeline: input, noise map, persistence diagram,
-    component tree, segmentation, residual."""
+    """One image through the pipeline: input, islands above the analysis
+    threshold, persistence diagram, component tree, segmentation, residual."""
     state = state or run_pipeline(sample, cfg, raise_errors=True)[0]
     bg = state["background"]
     data = sample.image.data - bg.background
     comps = state["components"]
-    fig, axes = plt.subplots(1, 6, figsize=(20, 3.6), gridspec_kw={"width_ratios": [1, 1, 1.2, 1.3, 1, 1]})
+    fig, axes = plt.subplots(1, 6, figsize=(20, 3.8), gridspec_kw={"width_ratios": [1, 1, 1.2, 1.3, 1, 1]},
+                             layout="constrained")
     panel_image(axes[0], data, "1. background-subtracted image")
-    im = axes[1].imshow(bg.threshold_noise, origin="lower", cmap="viridis")
-    axes[1].set_title("2. noise map (detection)", fontsize=9)
+    sigma = float(np.median(bg.threshold_noise))
+    above = data > cfg["persistence"]["analysis_threshold"] * bg.threshold_noise
+    islands, n_isl = ndimage.label(above)
+    rng = np.random.default_rng(0)
+    cols = np.vstack([[1, 1, 1, 1], plt.get_cmap("tab20")(rng.permutation(max(n_isl, 1)) % 20)])
+    axes[1].imshow(islands, origin="lower", cmap=ListedColormap(cols), interpolation="nearest",
+                   vmin=-0.5, vmax=max(n_isl, 1) + 0.5)
+    axes[1].set_title(f"2. islands above {cfg['persistence']['analysis_threshold']:g}$\\sigma$ ({n_isl})", fontsize=9)
     axes[1].set_xticks([]), axes[1].set_yticks([])
-    fig.colorbar(im, ax=axes[1], fraction=0.046).ax.tick_params(labelsize=6)
-    panel_diagram(axes[2], list(comps.values()), float(np.median(bg.threshold_noise)), cfg)
+    panel_diagram(axes[2], list(comps.values()), sigma, cfg)
     axes[2].set_title("3. persistence diagram", fontsize=9)
     biggest = max({c.island for c in comps.values()},
                   key=lambda i: sum(1 for c in comps.values() if c.island == i))
-    panel_tree(axes[3], comps, [k for k, c in comps.items() if c.island == biggest])
-    axes[3].set_title(f"4. component tree (island {biggest})", fontsize=9)
+    panel_tree(axes[3], comps, [k for k, c in comps.items() if c.island == biggest], sigma)
+    axes[3].set_title("4. component tree, largest island" + axes[3].get_title()[len("component tree"):], fontsize=9)
     panel_segmentation(axes[4], data, state["labels"], state["catalogue"], title="5. segmentation")
     im = panel_residual(axes[5], residual(sample.image.data, state["labels"], bg.background) / bg.noise,
                         "6. residual / noise")

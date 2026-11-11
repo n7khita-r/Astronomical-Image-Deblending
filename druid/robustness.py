@@ -40,12 +40,13 @@ def cutout_grid(cfg, n: int, border: int = 1000):
     path, size = resolve(opts["image"]), opts["cutout_size"]
     with fits.open(path, memmap=True) as h:
         ny, nx = h[0].shape
-    top = min(ny - border, available_rows(path))
+    on_disk = available_rows(path)  # < ny only if the download stopped early
+    top = min(ny - border, on_disk)
     lo_x, hi_x = border + size / 2, nx - border - size / 2
     lo_y, hi_y = border + size / 2, top - size / 2
     xs = np.linspace(lo_x, hi_x, n) if n > 1 else [nx / 2]
     ys = np.linspace(lo_y, hi_y, n) if n > 1 else [min(ny / 2, hi_y)]
-    return [(int(round(x)), int(round(y))) for y in ys for x in xs], (nx, ny, top, border, size)
+    return [(int(round(x)), int(round(y))) for y in ys for x in xs], (nx, ny, on_disk, border, size)
 
 
 def load_cutout(cfg, center_xy):

@@ -178,7 +178,7 @@ def plot_completeness_band(table, path, runs=(), reference=None, others=None, re
 
 def plot_cutout_layout(tile, centres, values, path):
     """Where the cutouts sit on the tile, coloured by their completeness at mag 25."""
-    nx, ny, top, border, size = tile
+    nx, ny, top, border, size = tile  # top = rows actually on disk
     fig, ax = plt.subplots(figsize=(5, 5.3))
     ax.add_patch(plt.Rectangle((0, 0), nx, ny, fill=False, ec="k"))
     ax.add_patch(plt.Rectangle((border, border), nx - 2 * border, ny - 2 * border, fill=False, ec="0.5", ls="--"))
