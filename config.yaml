@@ -31,6 +31,8 @@ simulation:
   mag_min: 20.0
   mag_max: 26.0
   seed: 0
+  compare_profound: true        # also run ProFound on the injected image (paper Sec. 4.2, Figs 4-7)
+  profound_pixcut: 3            # ProFound's minimum area (paper: area_limit = 3 = pixcut; skycut = 2)
 
 evaluation:
   match_radius: 2.5             # pixels (paper: 0.5 arcsec on KiDS)

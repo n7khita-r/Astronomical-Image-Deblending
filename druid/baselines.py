@@ -35,6 +35,10 @@ PYBDSF_PARAMS = dict(psf_snrcut=5.0, psf_snrcutstack=10.0, blank_limit=None, thr
                      thresh_isl=5.0, thresh_pix=3.0, rms_map=True, rms_box=(70, 70))
 PROFOUND_PARAMS = dict(skycut=5, rotstats=True, boundstats=True, nearstats=True, groupstats=True,
                        roughpedestal=True, tolerance=15, cliptol=100, expandsigma=2, smooth=True, sigma=1)
+# Paper Sec. 4.2 (KiDS injection test): "detection_limit = 2 sigma = skycut,
+# area_limit = 3 = pixcut"; everything else at ProFound's defaults (the
+# paper's Appendix A2 code block is not in the arXiv text we could read).
+PROFOUND_OPTICAL_PARAMS = dict(skycut=2)
 
 
 # --------------------------------------------------------------------------- #
@@ -190,45 +194,81 @@ write.csv(res$segstats, args[6], row.names = FALSE)
 """
 
 
-def run_profound(fits_path, out_dir, pixcut=3, **overrides):
-    """ProFound::profoundProFound with the paper's B3 settings. The image is
-    handed to R as raw float64 (column-major = ProFound's [x, y]); segim comes
-    back as raw int32."""
-    _need_file(fits_path)
+def _profound_params(preset="radio", pixcut=3, **overrides):
+    base = {"radio": PROFOUND_PARAMS, "optical": PROFOUND_OPTICAL_PARAMS}[preset]
+    return {**base, "pixcut": pixcut, **overrides}
+
+
+def _profound_array(data, params):
+    """Run ProFound on a 2-D array through Rscript; returns (labels, catalogue).
+
+    The image goes to R as raw float64 (C order (y, x) == R column-major
+    (x, y), ProFound's orientation); segim comes back as raw int32 the same way.
+    Peak positions are taken from the image itself (brightest pixel of each
+    ProFound segment), so they do not depend on ProFound's pixel-coordinate
+    convention; the centroid uses ProFound's xcen/ycen, whose pixel centres
+    are at 0.5, 1.5, ... (ours at 0, 1, ...)."""
+    from scipy import ndimage
+
     rscript = shutil.which("Rscript")
     if rscript is None:
-        raise ImportError("Rscript not found: install R and then install.packages(c('ProFound', 'jsonlite'))")
-    from druid.data import read_fits
-
-    params = {**PROFOUND_PARAMS, "pixcut": pixcut, **overrides}
-    out_dir = Path(out_dir)
-    key = _cache_key(fits_path, params)
-    cached = _load_cache(out_dir, key)
-    if cached is not None:
-        return cached
-
-    data = read_fits(fits_path).data
+        raise ImportError("Rscript not found: install R and ProFound (see README)")
+    data = np.asarray(data, dtype=float)
     ny, nx = data.shape
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         (tmp / "run.R").write_text(_R_SCRIPT)
-        np.ascontiguousarray(data, dtype="<f8").tofile(tmp / "image.bin")  # C order (y, x) == R column-major (x, y)
+        np.ascontiguousarray(data, dtype="<f8").tofile(tmp / "image.bin")
         cmd = [rscript, str(tmp / "run.R"), str(tmp / "image.bin"), str(nx), str(ny),
                json.dumps(params), str(tmp / "segim.bin"), str(tmp / "segstats.csv")]
         proc = subprocess.run(cmd, capture_output=True, text=True)
         if proc.returncode != 0:
             msg = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else "unknown error"
-            if "ProFound" in proc.stderr and "there is no package" in proc.stderr:
-                raise ImportError("R package ProFound missing: install.packages(c('ProFound', 'jsonlite'))")
+            if "there is no package" in proc.stderr:
+                raise ImportError(f"R package missing ({msg}); see README for installing ProFound")
             raise RuntimeError(f"ProFound failed: {msg}")
         labels = np.fromfile(tmp / "segim.bin", dtype="<i4").reshape(ny, nx).astype(int)
         stats = pd.read_csv(tmp / "segstats.csv")
 
-    # ProFound puts pixel centres at 0.5, 1.5, ...; ours are at 0, 1, ...
-    cat = pd.DataFrame({"id": stats["segID"], "x": stats["xcen"] - 0.5, "y": stats["ycen"] - 0.5,
-                        "peak_x": stats["xmax"] - 0.5, "peak_y": stats["ymax"] - 0.5,
+    ids = stats["segID"].to_numpy(int)
+    present = np.isin(ids, np.unique(labels[labels > 0]))
+    stats, ids = stats[present].reset_index(drop=True), ids[present]
+    finite = np.where(np.isfinite(data), data, -np.inf)
+    peaks = np.array(ndimage.maximum_position(finite, labels, ids), dtype=float).reshape(-1, 2)
+    cat = pd.DataFrame({"id": ids, "x": stats["xcen"] - 0.5, "y": stats["ycen"] - 0.5,
+                        "peak_x": peaks[:, 1], "peak_y": peaks[:, 0],
                         "flux": stats["flux"], "area": stats["N100"]})
     if "flux_err" in stats:
         cat["flux_err"] = stats["flux_err"]
-    _save_cache(out_dir, key, labels, cat, None)
+    return labels, cat
+
+
+def run_profound(fits_path, out_dir, pixcut=3, preset="radio", cache=True, **overrides):
+    """ProFound::profoundProFound on a FITS file with the paper's settings:
+    preset "radio" (Appendix B3, the 3CR comparison) or "optical" (Sec. 4.2,
+    the KiDS injection test). Cached like PyBDSF."""
+    _need_file(fits_path)
+    from druid.data import read_fits
+
+    params = _profound_params(preset, pixcut, **overrides)
+    out_dir = Path(out_dir)
+    key = _cache_key(fits_path, params)
+    cached = _load_cache(out_dir, key) if cache else None
+    if cached is not None:
+        return cached
+    labels, cat = _profound_array(read_fits(fits_path).data, params)
+    if cache:
+        _save_cache(out_dir, key, labels, cat, None)
+    return labels, cat, None
+
+
+def profound_on_image(image, out_dir=None, preset="optical", pixcut=3, **overrides):
+    """ProFound on an in-memory Image (e.g. a cutout with injected stars), with
+    a 'mag' column from the image's zero point. Not cached: every injected
+    image is different. (out_dir is accepted for symmetry and not used.)"""
+    from druid.data import flux_to_mag
+
+    labels, cat = _profound_array(image.data, _profound_params(preset, pixcut, **overrides))
+    if image.zero_point is not None:
+        cat["mag"] = flux_to_mag(cat["flux"], image.zero_point)
     return labels, cat, None

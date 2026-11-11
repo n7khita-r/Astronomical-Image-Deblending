@@ -58,18 +58,26 @@ def load_cutout(cfg, center_xy):
 # --------------------------------------------------------------------------- #
 # One run
 # --------------------------------------------------------------------------- #
-def one_run(base, cfg, seed):
-    """Inject, run, match. Returns a dict of summary numbers and the
-    per-star table (input mag, recovered?, measured mag)."""
+def one_run(base, cfg, seed, profound_dir=None):
+    """Inject, run, match. Returns a dict of summary numbers, the per-star
+    table (input mag, recovered?, measured mag) for DRUID, and the same table
+    for ProFound on the same injected image (None unless profound_dir is
+    given). ProFound errors propagate so the caller can decide to stop using it."""
     sim = cfg["simulation"]
     sample = inject_sources(base, sim["n_sources"], sim["mag_min"], sim["mag_max"], seed)
     state, status = run_pipeline(sample, cfg, raise_errors=True)
     truth, det = sample.truth["catalogue"], state["catalogue"]
-    ri, di, _ = evaluate.match_catalogues(truth, det, cfg["evaluation"]["match_radius"])
-    stars = pd.DataFrame({"mag": truth["mag"].to_numpy(), "recovered": False, "measured_mag": np.nan})
-    stars.loc[ri, "recovered"] = True
-    stars.loc[ri, "measured_mag"] = det["mag"].to_numpy()[di]
-    return summarise(stars) | {"n_detected": len(det)}, stars
+    radius = cfg["evaluation"]["match_radius"]
+    stars = evaluate.score_injection(truth, det, radius)
+    summary = summarise(stars) | {"n_detected": len(det)}
+    pf_stars = None
+    if profound_dir is not None:
+        from druid.baselines import profound_on_image
+
+        _, pf_cat, _ = profound_on_image(sample.image, profound_dir, preset="optical", pixcut=sim["profound_pixcut"])
+        pf_stars = evaluate.score_injection(truth, pf_cat, radius)
+        summary |= {f"profound_{k}": v for k, v in summarise(pf_stars).items()} | {"profound_n_detected": len(pf_cat)}
+    return summary, stars, pf_stars
 
 
 def _window(stars, lo, hi):
@@ -134,48 +142,78 @@ def robustness(cfg, out, grid=3, seeds=3):
 
     out.mkdir(parents=True, exist_ok=True)
     centres, tile = cutout_grid(cfg, grid)
-    rows, all_stars = [], []
+    rows, all_stars, pf_all = [], [], []
+    use_pf = bool(cfg["simulation"].get("compare_profound"))
     t0 = time.time()
     for ci, centre in enumerate(centres):
         base = load_cutout(cfg, centre)
         for seed in range(seeds):
-            summary, stars = one_run(base, cfg, seed)
+            try:
+                summary, stars, pf_stars = one_run(base, cfg, seed, out / "profound_tmp" if use_pf else None)
+            except (ImportError, NotImplementedError, RuntimeError) as exc:  # R / ProFound not usable
+                print(f"  ProFound: skipped from now on ({type(exc).__name__}: {exc})")
+                use_pf = False
+                summary, stars, pf_stars = one_run(base, cfg, seed)
             stars["cutout"], stars["seed"] = ci, seed
             all_stars.append(stars)
+            if pf_stars is not None:
+                pf_stars["cutout"], pf_stars["seed"] = ci, seed
+                pf_all.append(pf_stars)
             rows.append({"cutout": ci, "x": centre[0], "y": centre[1], "seed": seed,
                          "n_kids_sources": len(base.truth["catalogue"]), **summary})
+            pf_msg = f", ProFound {summary['profound_completeness_25']:.0%}" if pf_stars is not None else ""
             print(f"  cutout {ci + 1}/{len(centres)} at {centre}, seed {seed}: "
-                  f"completeness at 25 = {summary['completeness_25']:.0%} (n={summary['n_25']}), "
+                  f"completeness at 25 = {summary['completeness_25']:.0%} (n={summary['n_25']}){pf_msg}, "
                   f"{time.time() - t0:.0f}s")
     runs = pd.DataFrame(rows)
     runs.to_csv(out / "runs.csv", index=False)
-    pd.concat(all_stars).to_csv(out / "injected_stars.csv", index=False)
-    table = pooled_completeness(all_stars, cfg["evaluation"]["mag_bin_width"])
+    width = cfg["evaluation"]["mag_bin_width"]
+    pd.concat([s.assign(method="DRUID") for s in all_stars] +
+              [s.assign(method="ProFound") for s in pf_all]).to_csv(out / "injected_stars.csv", index=False)
+    table = pooled_completeness(all_stars, width)
     table.to_csv(out / "completeness_pooled.csv", index=False)
+    pf_table = pooled_completeness(pf_all, width) if pf_all else None
+    if pf_table is not None:
+        pf_table.to_csv(out / "completeness_pooled_profound.csv", index=False)
 
     c25 = bootstrap_window(all_stars, *MAG25)
     c245 = bootstrap_window(all_stars, *MAG245)
     per_cutout = runs.groupby("cutout")["completeness_25"].mean()
     plots.plot_completeness_band(table, out / "completeness_pooled.png",
-                                 runs=[pooled_completeness([s], cfg["evaluation"]["mag_bin_width"])
-                                       for s in _by_cutout(all_stars)],
-                                 reference=(25.0, paper.SIMULATION["druid_completeness_mag25"]))
+                                 runs=[pooled_completeness([s], width) for s in _by_cutout(all_stars)],
+                                 reference=(25.0, paper.SIMULATION["druid_completeness_mag25"]),
+                                 others={"ProFound": pf_table} if pf_table is not None else None,
+                                 references={"ProFound": (25.0, paper.SIMULATION["profound_completeness_mag25"])}
+                                 if pf_table is not None else None)
     plots.plot_cutout_layout(tile, centres, per_cutout.to_numpy(), out / "cutouts.png")
 
-    comp = pd.DataFrame([
-        ("runs", f"{len(centres)} cutouts x {seeds} seeds = {len(runs)}", "1 tile"),
-        ("injected stars", f"{int(runs['n_injected'].sum())}", "55 000"),
-        ("completeness at mag 25 (pooled, 16-84% bootstrap over runs)",
-         f"{c25[0]:.0%} [{c25[1]:.0%}, {c25[2]:.0%}] (n={c25[3]})", "83% (ProFound 28%)"),
-        ("completeness at mag 25, spread between cutouts (min-max of cutout means)",
+    fmt = lambda c: f"{c[0]:.0%} [{c[1]:.0%}, {c[2]:.0%}] (n={c[3]})"  # noqa: E731
+    rows_out = [
+        ("all", "runs", f"{len(centres)} cutouts x {seeds} seeds = {len(runs)}", "1 tile"),
+        ("all", "injected stars", f"{int(runs['n_injected'].sum())}", "55 000"),
+        ("DRUID", "completeness at mag 25 (pooled, 16-84% bootstrap over runs)", fmt(c25), "83%"),
+        ("DRUID", "completeness at mag 25, spread between cutouts (min-max of cutout means)",
          f"{per_cutout.min():.0%} - {per_cutout.max():.0%}", "-"),
-        ("completeness at mag 24.5 (pooled)", f"{c245[0]:.0%} [{c245[1]:.0%}, {c245[2]:.0%}] (n={c245[3]})",
-         "ProFound 90%"),
-        ("median measured - input mag, input < 23 (median over runs)", f"{runs['dmag_bright'].median():+.3f}",
-         "tight linear relation (Fig. 5)"),
-        ("median measured - input mag, input >= 24.5 (median over runs)", f"{runs['dmag_faint'].median():+.3f}",
-         "negative: faint sources measured too bright (Fig. 7)"),
-    ], columns=["quantity", "ours", "paper"])
+        ("DRUID", "completeness at mag 24.5 (pooled)", fmt(c245), "-"),
+        ("DRUID", "median measured - input mag, input < 23 (median over runs)",
+         f"{runs['dmag_bright'].median():+.3f}", "tight linear relation (Fig. 5)"),
+        ("DRUID", "median measured - input mag, input >= 24.5 (median over runs)",
+         f"{runs['dmag_faint'].median():+.3f}", "negative: faint sources measured too bright (Fig. 7)"),
+    ]
+    if pf_all:
+        p25, p245 = bootstrap_window(pf_all, *MAG25), bootstrap_window(pf_all, *MAG245)
+        pf_cut = runs.groupby("cutout")["profound_completeness_25"].mean()
+        rows_out += [
+            ("ProFound", "completeness at mag 25 (pooled, 16-84% bootstrap over runs)", fmt(p25), "28%"),
+            ("ProFound", "completeness at mag 25, spread between cutouts (min-max of cutout means)",
+             f"{pf_cut.min():.0%} - {pf_cut.max():.0%}", "-"),
+            ("ProFound", "completeness at mag 24.5 (pooled)", fmt(p245), "90%"),
+            ("ProFound", "median measured - input mag, input < 23 (median over runs)",
+             f"{runs['profound_dmag_bright'].median():+.3f}", "-"),
+            ("ProFound", "median measured - input mag, input >= 24.5 (median over runs)",
+             f"{runs['profound_dmag_faint'].median():+.3f}", "-"),
+        ]
+    comp = pd.DataFrame(rows_out, columns=["method", "quantity", "ours", "paper"])
     return paper.write(comp, out, "Injection test over many cutouts: ours vs DRUID paper Sec. 4.3")
 
 
@@ -210,7 +248,7 @@ def sensitivity(cfg, out, grid=3, seeds=1):
         stars = []
         for base in bases:
             for seed in range(seeds):
-                _, s = one_run(base, c, seed)
+                _, s, _ = one_run(base, c, seed)
                 stars.append(s)
         c25, lo, hi, n25 = bootstrap_window(stars, *MAG25)
         allstars = pd.concat(stars)

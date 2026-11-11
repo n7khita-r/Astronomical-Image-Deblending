@@ -1,0 +1,540 @@
+
+# Validation on synthetic data
+
+35 of 35 checks pass.
+
+      group                                                                       check                                    ours                  expected result
+ estimators                                                       RMS vs numpy mean/std                       16.0094 / 42.0354         16.0094 / 42.0354   PASS
+ estimators                           MAD vs scipy median_abs_deviation(scale='normal')                                  2.0549                    2.0549   PASS
+ estimators                      sigma-clip vs astropy sigma_clipped_stats (mean / std)                        10.0135 / 1.9608          10.0135 / 1.9608   PASS
+ estimators                           sigma-clip ignores 2% bright pixels (true 10 / 2)                          10.013 / 1.961                    10 / 2   PASS
+    kernels                   circular Gaussian vs scipy gaussian_filter (max abs diff)                                 6.9e-18                    < 2e-4   PASS
+    kernels                   elliptical beam orientation (PA 0 along y, PA 90 along x)                                      ok                        ok   PASS
+    kernels                                  rendered point source keeps its total flux                                500.0000                       500   PASS
+persistence             cripser: one finite pair, birth -6 at (row 4, col 11), death -2 1 pair(s): [-6.0] / [-2.0] at [(4, 11)] 1: [-6] / [-2] at (4, 11)   PASS
+persistence                  cripser: diagonal neighbours are separate (4-connectivity)                            2 components                         2   PASS
+ background                 field: 90th percentile |background error| (noise sigma = 1)                                   0.280                       < 1   PASS
+ background                                                field: median noise estimate                                   1.082                 1 +/- 0.2   PASS
+ background              gradient: 90th percentile |background error| (noise sigma = 1)                                   0.564                       < 1   PASS
+ background                                             gradient: median noise estimate                                   1.123                 1 +/- 0.2   PASS
+     scenes    single: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                             single: islands                                       1                         1   PASS
+     scenes                                    single: sources found / matched to truth                                   1 / 1                     1 / 1   PASS
+     scenes                                        single: max peak position error (px)                                    0.50                    <= 1.5   PASS
+     scenes separated: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                          separated: islands                                       2                         2   PASS
+     scenes                                 separated: sources found / matched to truth                                   2 / 2                     2 / 2   PASS
+     scenes                                     separated: max peak position error (px)                                    0.00                    <= 1.5   PASS
+     scenes      pair: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                               pair: islands                                       1                         1   PASS
+     scenes                                      pair: sources found / matched to truth                                   2 / 2                     2 / 2   PASS
+     scenes                                          pair: max peak position error (px)                                    0.54                    <= 1.5   PASS
+     scenes    nested: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                             nested: islands                                       1                         1   PASS
+     scenes                                    nested: sources found / matched to truth                                   3 / 3                     3 / 3   PASS
+     scenes                                        nested: max peak position error (px)                                    1.00                    <= 1.5   PASS
+     scenes     field: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                          field: recovered bright (>10 sigma) isolated stars                            15/15 (100%)                    >= 90%   PASS
+     scenes           field: median measured / true flux, those stars (Eq. 5 corrected)                                   1.008                1 +/- 0.05   PASS
+     scenes  gradient: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                       gradient: recovered bright (>10 sigma) isolated stars                            15/15 (100%)                    >= 90%   PASS
+     scenes        gradient: median measured / true flux, those stars (Eq. 5 corrected)                                   0.990                1 +/- 0.05   PASS
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_165022_validate
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49112.000000 from DATE-OBS.
+Changed DATE-OBS from '05/05/93' to '1993-05-05''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'TOPOCENT''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47490.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/88' to '1988-11-25''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49303.000000 from DATE-OBS.
+Changed DATE-OBS from '12/11/93' to '1993-11-12''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'LSRK''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 45200.000000 from DATE-OBS.
+Changed DATE-OBS from '19/08/82' to '1982-08-19''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47124.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/87' to '1987-11-25''. [astropy.wcs.wcs]
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_165024_examples/synthetic_nested.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_165024_examples/kids_blends.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_165024_examples/kids_overview.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_165024_examples/radio_3C401.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_165024_examples/radio_3C295.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_165024_examples/radio_3C438.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_165024_examples/radio_3C452.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_165024_examples/radio_3C76.1.png
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_165024_examples
+
+sample              | background | persistence | components | segmentation | measure
+------------------------------------------------------------------------------------
+synthetic_single    | ok         | ok          | ok         | ok           | ok     
+synthetic_separated | ok         | ok          | ok         | ok           | ok     
+synthetic_pair      | ok         | ok          | ok         | ok           | ok     
+synthetic_nested    | ok         | ok          | ok         | ok           | ok     
+synthetic_field     | ok         | ok          | ok         | ok           | ok     
+synthetic_gradient  | ok         | ok          | ok         | ok           | ok     
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_165032_synthetic
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+sample                               | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------------------------------------
+KiDS_DR4.0_20.4_-34.1_r_sci_injected | ok         | ok          | ok         | ok           | ok     
+DRUID: injected 730, detected 1813, matched 630
+ProFound: injected 730, detected 1268, matched 560
+
+# Injection test: ours vs DRUID paper Sec. 4.3
+
+  method                                   quantity        ours                                                paper
+   DRUID       completeness at mag 25 (24.75-25.25)  81% (n=94)                                                  83%
+   DRUID     completeness at mag 24.5 (24.25-24.75) 89% (n=141)                                                    -
+   DRUID                       overall completeness  86% of 730                                                    -
+   DRUID    median measured - input mag, input < 23      -0.008                       tight linear relation (Fig. 5)
+   DRUID median measured - input mag, input >= 24.5      -0.191 negative: faint sources measured too bright (Fig. 7)
+ProFound       completeness at mag 25 (24.75-25.25)  56% (n=94)                                                  28%
+ProFound     completeness at mag 24.5 (24.25-24.75) 90% (n=141)                                                  90%
+ProFound                       overall completeness  77% of 730                                                    -
+ProFound    median measured - input mag, input < 23      +0.004                       tight linear relation (Fig. 5)
+ProFound median measured - input mag, input >= 24.5      -0.105                                           see Fig. 7
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_165037_simulation
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49112.000000 from DATE-OBS.
+Changed DATE-OBS from '05/05/93' to '1993-05-05''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'TOPOCENT''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47490.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/88' to '1988-11-25''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49303.000000 from DATE-OBS.
+Changed DATE-OBS from '12/11/93' to '1993-11-12''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'LSRK''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 45200.000000 from DATE-OBS.
+Changed DATE-OBS from '19/08/82' to '1982-08-19''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47124.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/87' to '1987-11-25''. [astropy.wcs.wcs]
+sample | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------
+3C401  | ok         | ok          | ok         | ok           | ok     
+[31;1mWARNING[0m: Total flux density in model is 0.18 times sum of pixels in input image. Large residuals may remain.
+
+# Validation on synthetic data
+
+35 of 35 checks pass.
+
+      group                                                                       check                                    ours                  expected result
+ estimators                                                       RMS vs numpy mean/std                       16.0094 / 42.0354         16.0094 / 42.0354   PASS
+ estimators                           MAD vs scipy median_abs_deviation(scale='normal')                                  2.0549                    2.0549   PASS
+ estimators                      sigma-clip vs astropy sigma_clipped_stats (mean / std)                        10.0135 / 1.9608          10.0135 / 1.9608   PASS
+ estimators                           sigma-clip ignores 2% bright pixels (true 10 / 2)                          10.013 / 1.961                    10 / 2   PASS
+    kernels                   circular Gaussian vs scipy gaussian_filter (max abs diff)                                 6.9e-18                    < 2e-4   PASS
+    kernels                   elliptical beam orientation (PA 0 along y, PA 90 along x)                                      ok                        ok   PASS
+    kernels                                  rendered point source keeps its total flux                                500.0000                       500   PASS
+persistence             cripser: one finite pair, birth -6 at (row 4, col 11), death -2 1 pair(s): [-6.0] / [-2.0] at [(4, 11)] 1: [-6] / [-2] at (4, 11)   PASS
+persistence                  cripser: diagonal neighbours are separate (4-connectivity)                            2 components                         2   PASS
+ background                 field: 90th percentile |background error| (noise sigma = 1)                                   0.280                       < 1   PASS
+ background                                                field: median noise estimate                                   1.082                 1 +/- 0.2   PASS
+ background              gradient: 90th percentile |background error| (noise sigma = 1)                                   0.564                       < 1   PASS
+ background                                             gradient: median noise estimate                                   1.123                 1 +/- 0.2   PASS
+     scenes    single: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                             single: islands                                       1                         1   PASS
+     scenes                                    single: sources found / matched to truth                                   1 / 1                     1 / 1   PASS
+     scenes                                        single: max peak position error (px)                                    0.50                    <= 1.5   PASS
+     scenes separated: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                          separated: islands                                       2                         2   PASS
+     scenes                                 separated: sources found / matched to truth                                   2 / 2                     2 / 2   PASS
+     scenes                                     separated: max peak position error (px)                                    0.00                    <= 1.5   PASS
+     scenes      pair: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                               pair: islands                                       1                         1   PASS
+     scenes                                      pair: sources found / matched to truth                                   2 / 2                     2 / 2   PASS
+     scenes                                          pair: max peak position error (px)                                    0.54                    <= 1.5   PASS
+     scenes    nested: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                             nested: islands                                       1                         1   PASS
+     scenes                                    nested: sources found / matched to truth                                   3 / 3                     3 / 3   PASS
+     scenes                                        nested: max peak position error (px)                                    1.00                    <= 1.5   PASS
+     scenes     field: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                          field: recovered bright (>10 sigma) isolated stars                            15/15 (100%)                    >= 90%   PASS
+     scenes           field: median measured / true flux, those stars (Eq. 5 corrected)                                   1.008                1 +/- 0.05   PASS
+     scenes  gradient: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                       gradient: recovered bright (>10 sigma) isolated stars                            15/15 (100%)                    >= 90%   PASS
+     scenes        gradient: median measured / true flux, those stars (Eq. 5 corrected)                                   0.990                1 +/- 0.05   PASS
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_175526_validate
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49112.000000 from DATE-OBS.
+Changed DATE-OBS from '05/05/93' to '1993-05-05''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'TOPOCENT''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47490.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/88' to '1988-11-25''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49303.000000 from DATE-OBS.
+Changed DATE-OBS from '12/11/93' to '1993-11-12''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'LSRK''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 45200.000000 from DATE-OBS.
+Changed DATE-OBS from '19/08/82' to '1982-08-19''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47124.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/87' to '1987-11-25''. [astropy.wcs.wcs]
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_175528_examples/synthetic_nested.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_175528_examples/kids_blends.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_175528_examples/kids_overview.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_175528_examples/radio_3C401.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_175528_examples/radio_3C295.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_175528_examples/radio_3C438.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_175528_examples/radio_3C452.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_175528_examples/radio_3C76.1.png
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_175528_examples
+
+sample              | background | persistence | components | segmentation | measure
+------------------------------------------------------------------------------------
+synthetic_single    | ok         | ok          | ok         | ok           | ok     
+synthetic_separated | ok         | ok          | ok         | ok           | ok     
+synthetic_pair      | ok         | ok          | ok         | ok           | ok     
+synthetic_nested    | ok         | ok          | ok         | ok           | ok     
+synthetic_field     | ok         | ok          | ok         | ok           | ok     
+synthetic_gradient  | ok         | ok          | ok         | ok           | ok     
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_175536_synthetic
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+sample                               | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------------------------------------
+KiDS_DR4.0_20.4_-34.1_r_sci_injected | ok         | ok          | ok         | ok           | ok     
+DRUID: injected 730, detected 1813, matched 630
+ProFound: injected 730, detected 1268, matched 560
+
+# Injection test: ours vs DRUID paper Sec. 4.3
+
+  method                                   quantity        ours                                                paper
+   DRUID       completeness at mag 25 (24.75-25.25)  81% (n=94)                                                  83%
+   DRUID     completeness at mag 24.5 (24.25-24.75) 89% (n=141)                                                    -
+   DRUID                       overall completeness  86% of 730                                                    -
+   DRUID    median measured - input mag, input < 23      -0.008                       tight linear relation (Fig. 5)
+   DRUID median measured - input mag, input >= 24.5      -0.191 negative: faint sources measured too bright (Fig. 7)
+ProFound       completeness at mag 25 (24.75-25.25)  56% (n=94)                                                  28%
+ProFound     completeness at mag 24.5 (24.25-24.75) 90% (n=141)                                                  90%
+ProFound                       overall completeness  77% of 730                                                    -
+ProFound    median measured - input mag, input < 23      +0.004                       tight linear relation (Fig. 5)
+ProFound median measured - input mag, input >= 24.5      -0.105                                           see Fig. 7
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_175541_simulation
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49112.000000 from DATE-OBS.
+Changed DATE-OBS from '05/05/93' to '1993-05-05''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'TOPOCENT''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47490.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/88' to '1988-11-25''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49303.000000 from DATE-OBS.
+Changed DATE-OBS from '12/11/93' to '1993-11-12''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'LSRK''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 45200.000000 from DATE-OBS.
+Changed DATE-OBS from '19/08/82' to '1982-08-19''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47124.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/87' to '1987-11-25''. [astropy.wcs.wcs]
+sample | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------
+3C401  | ok         | ok          | ok         | ok           | ok     
+[31;1mWARNING[0m: Total flux density in model is 0.18 times sum of pixels in input image. Large residuals may remain.
+
+# Validation on synthetic data
+
+35 of 35 checks pass.
+
+      group                                                                       check                                    ours                  expected result
+ estimators                                                       RMS vs numpy mean/std                       16.0094 / 42.0354         16.0094 / 42.0354   PASS
+ estimators                           MAD vs scipy median_abs_deviation(scale='normal')                                  2.0549                    2.0549   PASS
+ estimators                      sigma-clip vs astropy sigma_clipped_stats (mean / std)                        10.0135 / 1.9608          10.0135 / 1.9608   PASS
+ estimators                           sigma-clip ignores 2% bright pixels (true 10 / 2)                          10.013 / 1.961                    10 / 2   PASS
+    kernels                   circular Gaussian vs scipy gaussian_filter (max abs diff)                                 6.9e-18                    < 2e-4   PASS
+    kernels                   elliptical beam orientation (PA 0 along y, PA 90 along x)                                      ok                        ok   PASS
+    kernels                                  rendered point source keeps its total flux                                500.0000                       500   PASS
+persistence             cripser: one finite pair, birth -6 at (row 4, col 11), death -2 1 pair(s): [-6.0] / [-2.0] at [(4, 11)] 1: [-6] / [-2] at (4, 11)   PASS
+persistence                  cripser: diagonal neighbours are separate (4-connectivity)                            2 components                         2   PASS
+ background                 field: 90th percentile |background error| (noise sigma = 1)                                   0.280                       < 1   PASS
+ background                                                field: median noise estimate                                   1.082                 1 +/- 0.2   PASS
+ background              gradient: 90th percentile |background error| (noise sigma = 1)                                   0.564                       < 1   PASS
+ background                                             gradient: median noise estimate                                   1.123                 1 +/- 0.2   PASS
+     scenes    single: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                             single: islands                                       1                         1   PASS
+     scenes                                    single: sources found / matched to truth                                   1 / 1                     1 / 1   PASS
+     scenes                                        single: max peak position error (px)                                    0.50                    <= 1.5   PASS
+     scenes separated: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                          separated: islands                                       2                         2   PASS
+     scenes                                 separated: sources found / matched to truth                                   2 / 2                     2 / 2   PASS
+     scenes                                     separated: max peak position error (px)                                    0.00                    <= 1.5   PASS
+     scenes      pair: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                               pair: islands                                       1                         1   PASS
+     scenes                                      pair: sources found / matched to truth                                   2 / 2                     2 / 2   PASS
+     scenes                                          pair: max peak position error (px)                                    0.54                    <= 1.5   PASS
+     scenes    nested: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                                                             nested: islands                                       1                         1   PASS
+     scenes                                    nested: sources found / matched to truth                                   3 / 3                     3 / 3   PASS
+     scenes                                        nested: max peak position error (px)                                    1.00                    <= 1.5   PASS
+     scenes     field: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                          field: recovered bright (>10 sigma) isolated stars                            15/15 (100%)                    >= 90%   PASS
+     scenes           field: median measured / true flux, those stars (Eq. 5 corrected)                                   1.008                1 +/- 0.05   PASS
+     scenes  gradient: hierarchy consistent (parents contain children, links symmetric)                              0 problems                         0   PASS
+     scenes                       gradient: recovered bright (>10 sigma) isolated stars                            15/15 (100%)                    >= 90%   PASS
+     scenes        gradient: median measured / true flux, those stars (Eq. 5 corrected)                                   0.990                1 +/- 0.05   PASS
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_180032_validate
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49112.000000 from DATE-OBS.
+Changed DATE-OBS from '05/05/93' to '1993-05-05''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'TOPOCENT''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47490.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/88' to '1988-11-25''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49303.000000 from DATE-OBS.
+Changed DATE-OBS from '12/11/93' to '1993-11-12''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'LSRK''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 45200.000000 from DATE-OBS.
+Changed DATE-OBS from '19/08/82' to '1982-08-19''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47124.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/87' to '1987-11-25''. [astropy.wcs.wcs]
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_180034_examples/synthetic_nested.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_180034_examples/kids_blends.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_180034_examples/kids_overview.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_180034_examples/radio_3C401.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_180034_examples/radio_3C295.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_180034_examples/radio_3C438.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_180034_examples/radio_3C452.png
+  wrote /home/nikhita-ravi/DIP-project/results/20261111_180034_examples/radio_3C76.1.png
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_180034_examples
+
+sample              | background | persistence | components | segmentation | measure
+------------------------------------------------------------------------------------
+synthetic_single    | ok         | ok          | ok         | ok           | ok     
+synthetic_separated | ok         | ok          | ok         | ok           | ok     
+synthetic_pair      | ok         | ok          | ok         | ok           | ok     
+synthetic_nested    | ok         | ok          | ok         | ok           | ok     
+synthetic_field     | ok         | ok          | ok         | ok           | ok     
+synthetic_gradient  | ok         | ok          | ok         | ok           | ok     
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_180043_synthetic
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+sample                               | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------------------------------------
+KiDS_DR4.0_20.4_-34.1_r_sci_injected | ok         | ok          | ok         | ok           | ok     
+DRUID: injected 730, detected 1813, matched 630
+ProFound: injected 730, detected 1268, matched 560
+
+# Injection test: ours vs DRUID paper Sec. 4.3
+
+  method                                   quantity        ours                                                paper
+   DRUID       completeness at mag 25 (24.75-25.25)  81% (n=94)                                                  83%
+   DRUID     completeness at mag 24.5 (24.25-24.75) 89% (n=141)                                                    -
+   DRUID                       overall completeness  86% of 730                                                    -
+   DRUID    median measured - input mag, input < 23      -0.008                       tight linear relation (Fig. 5)
+   DRUID median measured - input mag, input >= 24.5      -0.191 negative: faint sources measured too bright (Fig. 7)
+ProFound       completeness at mag 25 (24.75-25.25)  56% (n=94)                                                  28%
+ProFound     completeness at mag 24.5 (24.25-24.75) 90% (n=141)                                                  90%
+ProFound                       overall completeness  77% of 730                                                    -
+ProFound    median measured - input mag, input < 23      +0.004                       tight linear relation (Fig. 5)
+ProFound median measured - input mag, input >= 24.5      -0.105                                           see Fig. 7
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_180049_simulation
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49112.000000 from DATE-OBS.
+Changed DATE-OBS from '05/05/93' to '1993-05-05''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'TOPOCENT''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47490.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/88' to '1988-11-25''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49303.000000 from DATE-OBS.
+Changed DATE-OBS from '12/11/93' to '1993-11-12''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'LSRK''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 45200.000000 from DATE-OBS.
+Changed DATE-OBS from '19/08/82' to '1982-08-19''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47124.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/87' to '1987-11-25''. [astropy.wcs.wcs]
+sample | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------
+3C401  | ok         | ok          | ok         | ok           | ok     
+[31;1mWARNING[0m: Total flux density in model is 0.18 times sum of pixels in input image. Large residuals may remain.
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49112.000000 from DATE-OBS.
+Changed DATE-OBS from '05/05/93' to '1993-05-05''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'TOPOCENT''. [astropy.wcs.wcs]
+WARNING: VerifyWarning: Card is too long, comment will be truncated. [astropy.io.fits.card]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49112.000000 from DATE-OBS.
+Changed DATE-OBS from '05/05/93' to '1993-05-05''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'TOPOCENT''. [astropy.wcs.wcs]
+--> Wrote FITS file '/home/nikhita-ravi/DIP-project/results/20261111_180112_radio/3C401/pybdsf/pybdsf_gaul.fits'
+  pybdsf: 10 sources
+  profound: 6 sources
+sample | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------
+3C295  | ok         | ok          | ok         | ok           | ok     
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47490.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/88' to '1988-11-25''. [astropy.wcs.wcs]
+WARNING: VerifyWarning: Card is too long, comment will be truncated. [astropy.io.fits.card]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47490.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/88' to '1988-11-25''. [astropy.wcs.wcs]
+--> Wrote FITS file '/home/nikhita-ravi/DIP-project/results/20261111_180112_radio/3C295/pybdsf/pybdsf_gaul.fits'
+  pybdsf: 2 sources
+  profound: 3 sources
+sample | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------
+3C438  | ok         | ok          | ok         | ok           | ok     
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49303.000000 from DATE-OBS.
+Changed DATE-OBS from '12/11/93' to '1993-11-12''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'LSRK''. [astropy.wcs.wcs]
+WARNING: VerifyWarning: Card is too long, comment will be truncated. [astropy.io.fits.card]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 49303.000000 from DATE-OBS.
+Changed DATE-OBS from '12/11/93' to '1993-11-12''. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'spcfix' made the change 'Changed SPECSYS to 'LSRK''. [astropy.wcs.wcs]
+[31;1mWARNING[0m: Total flux density in model is 0.37 times sum of pixels in input image. Large residuals may remain.
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 45200.000000 from DATE-OBS.
+Changed DATE-OBS from '19/08/82' to '1982-08-19''. [astropy.wcs.wcs]
+WARNING: VerifyWarning: Card is too long, comment will be truncated. [astropy.io.fits.card]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 45200.000000 from DATE-OBS.
+Changed DATE-OBS from '19/08/82' to '1982-08-19''. [astropy.wcs.wcs]
+[31;1mWARNING[0m: Total flux density in model is 0.30 times sum of pixels in input image. Large residuals may remain.
+--> Wrote FITS file '/home/nikhita-ravi/DIP-project/results/20261111_180112_radio/3C438/pybdsf/pybdsf_gaul.fits'
+  pybdsf: 13 sources
+  profound: 8 sources
+sample | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------
+3C452  | ok         | ok          | ok         | ok           | ok     
+--> Wrote FITS file '/home/nikhita-ravi/DIP-project/results/20261111_180112_radio/3C452/pybdsf/pybdsf_gaul.fits'
+  pybdsf: 1 sources
+  profound: 3 sources
+sample | background | persistence | components | segmentation | measure
+-----------------------------------------------------------------------
+3C76.1 | ok         | ok          | ok         | ok           | ok     
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47124.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/87' to '1987-11-25''. [astropy.wcs.wcs]
+WARNING: VerifyWarning: Card is too long, comment will be truncated. [astropy.io.fits.card]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set MJD-OBS to 47124.000000 from DATE-OBS.
+Changed DATE-OBS from '25/11/87' to '1987-11-25''. [astropy.wcs.wcs]
+--> Wrote FITS file '/home/nikhita-ravi/DIP-project/results/20261111_180112_radio/3C76.1/pybdsf/pybdsf_gaul.fits'
+  pybdsf: 1 sources
+  profound: 3 sources
+  druid     residual/noise: std 0.80  skew 0.15  frac > 3 sigma 0.0003
+  pybdsf    residual/noise: std 2.99  skew -5.92  frac > 3 sigma 0.0057
+  profound  residual/noise: std 0.80  skew 0.22  frac > 3 sigma 0.0005
+
+# 3CR radio sources: ours vs DRUID paper Table 3
+
+Paper Table 3 'S (Jy)' values are sums of Jy/beam pixel values; compare them with druid_pixel_sum. druid_S_Jy / pybdsf_S_Jy are flux densities (divided by the beam area, Eq. 4). Paper Fig. 9 (residuals) is qualitative: DRUID close to Gaussian, PyBDSF over/under-subtracts; see residual_stats.json.
+
+source  druid_pixel_sum  paper_druid  ratio_ours/paper  druid_S_Jy  n_druid  pybdsf_S_Jy  n_pybdsf  profound_pixel_sum  profound_S_Jy  n_profound  paper_pybdsf  paper_profound
+ 3C401        58.640300         58.6          1.000688    4.224718       17     5.038076        10           60.771923       4.378289           6          71.2            60.7
+ 3C295        40.372545         18.3          2.206150    3.206711        3     3.269606         2           40.364134       3.206024           3          41.2            22.0
+ 3C438        71.494348         36.7          1.948075    6.077102        9     6.770239        13           72.139642       6.131883           8          78.1            34.9
+ 3C452       251.204715        251.3          0.999621   10.407325        5    12.584754         1          250.626800      10.383168           3         278.7           249.8
+3C76.1        35.493498         35.5          0.999817    2.935499        5     3.131540         1           36.259400       2.998843           3          38.1            36.4
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_180112_radio
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+  baseline (config.yaml)                   completeness at 25 = 70% [59%, 81%]
+  lifetime_limit_fraction 1.5              completeness at 25 = 78% [71%, 84%]
+  lifetime_limit_fraction 2.5              completeness at 25 = 61% [46%, 75%]
+  smooth_sigma 1.0                         completeness at 25 = 75% [67%, 82%]
+  smooth_sigma 2.0                         completeness at 25 = 64% [51%, 77%]
+  detection_threshold 2.5                  completeness at 25 = 70% [59%, 81%]
+  min_area 5                               completeness at 25 = 70% [59%, 81%]
+  match_radius 2.0 px                      completeness at 25 = 66% [57%, 75%]
+  match_radius 3.0 px                      completeness at 25 = 72% [62%, 83%]
+  first_destruction_correction brightest   completeness at 25 = 70% [59%, 81%]
+
+# Sensitivity of the injection test to one setting at a time
+
+3 cutouts x 1 seed(s) per setting. Paper: 83% at mag 25.
+
+                               setting  completeness_25   p16   p84  n_25  completeness_24.5  completeness_all  dmag_faint
+                baseline (config.yaml)            0.700 0.591 0.809   320              0.855             0.798      -0.188
+           lifetime_limit_fraction 1.5            0.775 0.713 0.835   320              0.909             0.857      -0.195
+           lifetime_limit_fraction 2.5            0.609 0.457 0.754   320              0.828             0.746      -0.170
+                      smooth_sigma 1.0            0.747 0.667 0.815   320              0.904             0.823      -0.249
+                      smooth_sigma 2.0            0.638 0.506 0.766   320              0.818             0.765      -0.152
+               detection_threshold 2.5            0.700 0.591 0.809   320              0.855             0.798      -0.188
+                            min_area 5            0.700 0.591 0.809   320              0.855             0.798      -0.188
+                   match_radius 2.0 px            0.662 0.569 0.752   320              0.842             0.786      -0.177
+                   match_radius 3.0 px            0.725 0.615 0.834   320              0.860             0.805      -0.195
+first_destruction_correction brightest            0.700 0.591 0.809   320              0.855             0.797      -0.188
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_182545_sensitivity
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: RADECSYS= 'ICRS ' / Coordinate reference frame 
+the RADECSYS keyword is deprecated, use RADESYSa. [astropy.wcs.wcs]
+WARNING: FITSFixedWarning: 'datfix' made the change 'Set DATE-END to '2016-08-30T09:29:55.786' from MJD-END'. [astropy.wcs.wcs]
+  cutout 1/9 at (2000, 2000), seed 0: completeness at 25 = 81% (n=126), ProFound 56%, 7s
+  cutout 1/9 at (2000, 2000), seed 1: completeness at 25 = 87% (n=132), ProFound 61%, 15s
+  cutout 1/9 at (2000, 2000), seed 2: completeness at 25 = 87% (n=126), ProFound 60%, 23s
+  cutout 2/9 at (9354, 2000), seed 0: completeness at 25 = 78% (n=111), ProFound 53%, 32s
+  cutout 2/9 at (9354, 2000), seed 1: completeness at 25 = 79% (n=110), ProFound 62%, 40s
+  cutout 2/9 at (9354, 2000), seed 2: completeness at 25 = 80% (n=90), ProFound 52%, 49s
+  cutout 3/9 at (16708, 2000), seed 0: completeness at 25 = 86% (n=110), ProFound 56%, 58s
+  cutout 3/9 at (16708, 2000), seed 1: completeness at 25 = 83% (n=99), ProFound 48%, 65s
+  cutout 3/9 at (16708, 2000), seed 2: completeness at 25 = 74% (n=93), ProFound 54%, 73s
+  cutout 4/9 at (2000, 10014), seed 0: completeness at 25 = 80% (n=141), ProFound 60%, 81s
+  cutout 4/9 at (2000, 10014), seed 1: completeness at 25 = 81% (n=150), ProFound 63%, 89s
+  cutout 4/9 at (2000, 10014), seed 2: completeness at 25 = 90% (n=134), ProFound 70%, 97s
+  cutout 5/9 at (9354, 10014), seed 0: completeness at 25 = 81% (n=94), ProFound 56%, 107s
+  cutout 5/9 at (9354, 10014), seed 1: completeness at 25 = 87% (n=87), ProFound 52%, 116s
+  cutout 5/9 at (9354, 10014), seed 2: completeness at 25 = 86% (n=116), ProFound 54%, 124s
+  cutout 6/9 at (16708, 10014), seed 0: completeness at 25 = 86% (n=122), ProFound 63%, 132s
+  cutout 6/9 at (16708, 10014), seed 1: completeness at 25 = 85% (n=101), ProFound 55%, 140s
+  cutout 6/9 at (16708, 10014), seed 2: completeness at 25 = 83% (n=140), ProFound 55%, 149s
+  cutout 7/9 at (2000, 18029), seed 0: completeness at 25 = 83% (n=104), ProFound 65%, 157s
+  cutout 7/9 at (2000, 18029), seed 1: completeness at 25 = 83% (n=84), ProFound 49%, 165s
+  cutout 7/9 at (2000, 18029), seed 2: completeness at 25 = 86% (n=112), ProFound 47%, 174s
+  cutout 8/9 at (9354, 18029), seed 0: completeness at 25 = 84% (n=118), ProFound 53%, 183s
+  cutout 8/9 at (9354, 18029), seed 1: completeness at 25 = 85% (n=124), ProFound 53%, 191s
+  cutout 8/9 at (9354, 18029), seed 2: completeness at 25 = 84% (n=138), ProFound 54%, 198s
+  cutout 9/9 at (16708, 18029), seed 0: completeness at 25 = 46% (n=100), ProFound 29%, 206s
+  cutout 9/9 at (16708, 18029), seed 1: completeness at 25 = 42% (n=113), ProFound 29%, 215s
+  cutout 9/9 at (16708, 18029), seed 2: completeness at 25 = 62% (n=110), ProFound 35%, 224s
+
+# Injection test over many cutouts: ours vs DRUID paper Sec. 4.3
+
+  method                                                                 quantity                     ours                                                paper
+     all                                                                     runs 9 cutouts x 3 seeds = 27                                               1 tile
+     all                                                           injected stars                    19710                                               55 000
+   DRUID              completeness at mag 25 (pooled, 16-84% bootstrap over runs)  80% [78%, 82%] (n=3085)                                                  83%
+   DRUID completeness at mag 25, spread between cutouts (min-max of cutout means)                50% - 85%                                                    -
+   DRUID                                        completeness at mag 24.5 (pooled)  89% [89%, 90%] (n=3301)                                                    -
+   DRUID               median measured - input mag, input < 23 (median over runs)                   -0.004                       tight linear relation (Fig. 5)
+   DRUID            median measured - input mag, input >= 24.5 (median over runs)                   -0.184 negative: faint sources measured too bright (Fig. 7)
+ProFound              completeness at mag 25 (pooled, 16-84% bootstrap over runs)  54% [52%, 56%] (n=3085)                                                  28%
+ProFound completeness at mag 25, spread between cutouts (min-max of cutout means)                31% - 64%                                                    -
+ProFound                                        completeness at mag 24.5 (pooled)  90% [89%, 91%] (n=3301)                                                  90%
+ProFound               median measured - input mag, input < 23 (median over runs)                   +0.006                                                    -
+ProFound            median measured - input mag, input >= 24.5 (median over runs)                   -0.053                                                    -
+
+Outputs saved in /home/nikhita-ravi/DIP-project/results/20261111_182712_robustness

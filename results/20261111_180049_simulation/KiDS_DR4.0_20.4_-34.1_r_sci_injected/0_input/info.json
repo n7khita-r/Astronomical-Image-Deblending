@@ -1,0 +1,14 @@
+{
+  "name": "KiDS_DR4.0_20.4_-34.1_r_sci_injected",
+  "shape": [
+    2000,
+    2000
+  ],
+  "beam": {
+    "major": 4.149999938414001,
+    "minor": 4.149999938414001,
+    "pa": 0.0
+  },
+  "pixel_scale_arcsec": 0.200000002968,
+  "zero_point": 0.0
+}

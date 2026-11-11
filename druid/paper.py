@@ -33,32 +33,53 @@ def _completeness_around(mags, matched, centre, half_width=0.25):
     return (float(matched[sel].mean()) if sel.any() else np.nan), int(sel.sum())
 
 
-def simulation_table(truth_mag, matched, true_mag_matched, measured_mag_matched) -> pd.DataFrame:
-    """Our injection-test results against Sec. 4.3."""
-    mags, matched = np.asarray(truth_mag, float), np.asarray(matched, bool)
-    c25, n25 = _completeness_around(mags, matched, 25.0)
-    c245, n245 = _completeness_around(mags, matched, 24.5)
-    diff = np.asarray(measured_mag_matched, float) - np.asarray(true_mag_matched, float)
-    tm = np.asarray(true_mag_matched, float)
-    bright = diff[(tm < 23) & np.isfinite(diff)]
-    faint = diff[(tm >= 24.5) & np.isfinite(diff)]
-    rows = [
-        ("completeness at mag 25 (24.75-25.25)", f"{c25:.0%} (n={n25})", "83% (ProFound 28%)"),
-        ("completeness at mag 24.5 (24.25-24.75)", f"{c245:.0%} (n={n245})", "ProFound 90%"),
-        ("overall completeness", f"{matched.mean():.0%} of {len(mags)}", "-"),
-        ("median measured - input mag, input < 23",
-         f"{np.median(bright):+.3f}" if len(bright) else "-", "tight linear relation (Fig. 5)"),
-        ("median measured - input mag, input >= 24.5",
-         f"{np.median(faint):+.3f}" if len(faint) else "-", "negative: faint sources measured too bright (Fig. 7)"),
-    ]
-    return pd.DataFrame(rows, columns=["quantity", "ours", "paper"])
+# What the paper says for each (method, quantity) of the injection test.
+SIMULATION_REFERENCE = {
+    ("DRUID", "c25"): "83%", ("ProFound", "c25"): "28%",
+    ("DRUID", "c245"): "-", ("ProFound", "c245"): "90%",
+    ("DRUID", "bright"): "tight linear relation (Fig. 5)", ("ProFound", "bright"): "tight linear relation (Fig. 5)",
+    ("DRUID", "faint"): "negative: faint sources measured too bright (Fig. 7)",
+    ("ProFound", "faint"): "see Fig. 7",
+}
 
 
-def radio_table(catalogues: dict, pybdsf_catalogues: dict | None = None) -> pd.DataFrame:
+def simulation_table(stars_by_method: dict) -> pd.DataFrame:
+    """Our injection-test results against Sec. 4.3, one block per method.
+
+    stars_by_method: {method: DataFrame from evaluate.score_injection}."""
+    rows = []
+    for method, stars in stars_by_method.items():
+        mags, matched = stars["mag"].to_numpy(float), stars["recovered"].to_numpy(bool)
+        c25, n25 = _completeness_around(mags, matched, 25.0)
+        c245, n245 = _completeness_around(mags, matched, 24.5)
+        rec = stars[stars["recovered"]]
+        diff = (rec["measured_mag"] - rec["mag"]).to_numpy(float)
+        tm = rec["mag"].to_numpy(float)
+        bright = diff[(tm < 23) & np.isfinite(diff)]
+        faint = diff[(tm >= 24.5) & np.isfinite(diff)]
+        ref = lambda q: SIMULATION_REFERENCE.get((method, q), "-")  # noqa: E731
+        rows += [
+            (method, "completeness at mag 25 (24.75-25.25)", f"{c25:.0%} (n={n25})", ref("c25")),
+            (method, "completeness at mag 24.5 (24.25-24.75)", f"{c245:.0%} (n={n245})", ref("c245")),
+            (method, "overall completeness", f"{matched.mean():.0%} of {len(mags)}", "-"),
+            (method, "median measured - input mag, input < 23",
+             f"{np.median(bright):+.3f}" if len(bright) else "-", ref("bright")),
+            (method, "median measured - input mag, input >= 24.5",
+             f"{np.median(faint):+.3f}" if len(faint) else "-", ref("faint")),
+        ]
+    return pd.DataFrame(rows, columns=["method", "quantity", "ours", "paper"])
+
+
+def radio_table(catalogues: dict, pybdsf_catalogues: dict | None = None,
+                profound_catalogues: dict | None = None, beams: dict | None = None) -> pd.DataFrame:
     """Per 3CR source: our DRUID flux (as pixel sum like the paper's Table 3,
-    and as a real flux density in Jy), PyBDSF's, and the paper's values.
+    and as a real flux density in Jy), PyBDSF's and ProFound's, and the
+    paper's values.
 
-    catalogues: {source: DRUID catalogue with flux and flux_uncorrected}."""
+    catalogues: {source: DRUID catalogue with flux and flux_uncorrected}.
+    profound_catalogues: ProFound's flux is a plain pixel sum (Jy/beam), so it
+    is reported both as is (comparable with the paper's Table 3) and divided by
+    the beam area (`beams`: {source: beam area in pixels}) to give Jy."""
     rows = []
     for src, cat in catalogues.items():
         ref = TABLE3.loc[src] if src in TABLE3.index else None
@@ -70,6 +91,12 @@ def radio_table(catalogues: dict, pybdsf_catalogues: dict | None = None) -> pd.D
         if pb is not None:
             row["pybdsf_S_Jy"] = float(pb["flux"].sum())
             row["n_pybdsf"] = len(pb)
+        pf = (profound_catalogues or {}).get(src)
+        if pf is not None:
+            row["profound_pixel_sum"] = float(pf["flux"].sum())
+            if beams and src in beams:
+                row["profound_S_Jy"] = float(pf["flux"].sum()) / beams[src]
+            row["n_profound"] = len(pf)
         if ref is not None:
             row["paper_pybdsf"] = ref["pybdsf"]
             row["paper_profound"] = ref["profound"]

@@ -1,0 +1,417 @@
+[
+  {
+    "id": 1,
+    "birth": 170.4749984381295,
+    "death": 2.25098541180223,
+    "peak_yx": [
+      77,
+      68
+    ],
+    "parent": null,
+    "children": [],
+    "island": 1,
+    "cls": 0,
+    "area": 74
+  },
+  {
+    "id": 2,
+    "birth": 158.03617902757492,
+    "death": 2.0956532684602838,
+    "peak_yx": [
+      45,
+      11
+    ],
+    "parent": null,
+    "children": [],
+    "island": 2,
+    "cls": 0,
+    "area": 113
+  },
+  {
+    "id": 4,
+    "birth": 145.67727510793756,
+    "death": 2.405542933795813,
+    "peak_yx": [
+      14,
+      80
+    ],
+    "parent": null,
+    "children": [],
+    "island": 4,
+    "cls": 0,
+    "area": 73
+  },
+  {
+    "id": 5,
+    "birth": 142.95522672487593,
+    "death": 2.2745276578598004,
+    "peak_yx": [
+      17,
+      41
+    ],
+    "parent": null,
+    "children": [],
+    "island": 5,
+    "cls": 0,
+    "area": 78
+  },
+  {
+    "id": 6,
+    "birth": 140.79451022175522,
+    "death": 2.2690183918121374,
+    "peak_yx": [
+      107,
+      89
+    ],
+    "parent": null,
+    "children": [
+      15,
+      28
+    ],
+    "island": 6,
+    "cls": 4,
+    "area": 117
+  },
+  {
+    "id": 7,
+    "birth": 133.21098437990253,
+    "death": 2.1946878002074226,
+    "peak_yx": [
+      96,
+      117
+    ],
+    "parent": null,
+    "children": [],
+    "island": 7,
+    "cls": 0,
+    "area": 77
+  },
+  {
+    "id": 8,
+    "birth": 73.63757648584733,
+    "death": 2.200304219917975,
+    "peak_yx": [
+      95,
+      11
+    ],
+    "parent": null,
+    "children": [
+      14,
+      29
+    ],
+    "island": 8,
+    "cls": 4,
+    "area": 113
+  },
+  {
+    "id": 9,
+    "birth": 65.30497017040078,
+    "death": 2.2375016989545635,
+    "peak_yx": [
+      25,
+      51
+    ],
+    "parent": null,
+    "children": [],
+    "island": 9,
+    "cls": 0,
+    "area": 58
+  },
+  {
+    "id": 10,
+    "birth": 63.60164143328457,
+    "death": 2.4136317307908164,
+    "peak_yx": [
+      58,
+      119
+    ],
+    "parent": null,
+    "children": [],
+    "island": 10,
+    "cls": 0,
+    "area": 60
+  },
+  {
+    "id": 11,
+    "birth": 52.03748037984177,
+    "death": 2.5369820840498165,
+    "peak_yx": [
+      43,
+      109
+    ],
+    "parent": null,
+    "children": [],
+    "island": 11,
+    "cls": 0,
+    "area": 66
+  },
+  {
+    "id": 12,
+    "birth": 45.462373931923835,
+    "death": 2.045327591063978,
+    "peak_yx": [
+      72,
+      99
+    ],
+    "parent": null,
+    "children": [
+      18,
+      30
+    ],
+    "island": 12,
+    "cls": 4,
+    "area": 117
+  },
+  {
+    "id": 13,
+    "birth": 44.32846175021862,
+    "death": 2.4024821604414273,
+    "peak_yx": [
+      33,
+      104
+    ],
+    "parent": null,
+    "children": [],
+    "island": 13,
+    "cls": 0,
+    "area": 48
+  },
+  {
+    "id": 14,
+    "birth": 39.06809894882832,
+    "death": 10.230471149715996,
+    "peak_yx": [
+      88,
+      10
+    ],
+    "parent": 8,
+    "children": [],
+    "island": 8,
+    "cls": 2,
+    "area": 25
+  },
+  {
+    "id": 15,
+    "birth": 32.74160237339616,
+    "death": 16.656483658596358,
+    "peak_yx": [
+      105,
+      83
+    ],
+    "parent": 6,
+    "children": [],
+    "island": 6,
+    "cls": 2,
+    "area": 13
+  },
+  {
+    "id": 16,
+    "birth": 29.183808180468986,
+    "death": 2.3781380681607382,
+    "peak_yx": [
+      51,
+      89
+    ],
+    "parent": null,
+    "children": [],
+    "island": 16,
+    "cls": 0,
+    "area": 43
+  },
+  {
+    "id": 17,
+    "birth": 28.026471890634653,
+    "death": 2.1181400053780024,
+    "peak_yx": [
+      35,
+      22
+    ],
+    "parent": null,
+    "children": [],
+    "island": 17,
+    "cls": 0,
+    "area": 47
+  },
+  {
+    "id": 18,
+    "birth": 26.75695154384144,
+    "death": 20.59303120738791,
+    "peak_yx": [
+      74,
+      103
+    ],
+    "parent": 12,
+    "children": [],
+    "island": 12,
+    "cls": 2,
+    "area": 6
+  },
+  {
+    "id": 19,
+    "birth": 25.31097875489526,
+    "death": 2.2220607447065954,
+    "peak_yx": [
+      100,
+      55
+    ],
+    "parent": null,
+    "children": [],
+    "island": 19,
+    "cls": 0,
+    "area": 45
+  },
+  {
+    "id": 20,
+    "birth": 23.66835505538124,
+    "death": 2.5754005228296584,
+    "peak_yx": [
+      107,
+      27
+    ],
+    "parent": null,
+    "children": [],
+    "island": 20,
+    "cls": 0,
+    "area": 42
+  },
+  {
+    "id": 21,
+    "birth": 23.627203573722397,
+    "death": 2.4518735497762245,
+    "peak_yx": [
+      45,
+      77
+    ],
+    "parent": null,
+    "children": [],
+    "island": 21,
+    "cls": 0,
+    "area": 38
+  },
+  {
+    "id": 22,
+    "birth": 21.79182845684265,
+    "death": 2.293415944682465,
+    "peak_yx": [
+      85,
+      79
+    ],
+    "parent": null,
+    "children": [],
+    "island": 22,
+    "cls": 0,
+    "area": 44
+  },
+  {
+    "id": 23,
+    "birth": 20.328240924556596,
+    "death": 2.2387508671098084,
+    "peak_yx": [
+      112,
+      68
+    ],
+    "parent": null,
+    "children": [],
+    "island": 23,
+    "cls": 0,
+    "area": 39
+  },
+  {
+    "id": 24,
+    "birth": 11.005629889080993,
+    "death": 2.3256652170580967,
+    "peak_yx": [
+      62,
+      75
+    ],
+    "parent": null,
+    "children": [],
+    "island": 24,
+    "cls": 0,
+    "area": 26
+  },
+  {
+    "id": 25,
+    "birth": 10.330400167235169,
+    "death": 2.3400266478619187,
+    "peak_yx": [
+      51,
+      38
+    ],
+    "parent": null,
+    "children": [],
+    "island": 25,
+    "cls": 0,
+    "area": 30
+  },
+  {
+    "id": 26,
+    "birth": 9.490018291733662,
+    "death": 2.4017617354138494,
+    "peak_yx": [
+      34,
+      84
+    ],
+    "parent": null,
+    "children": [],
+    "island": 26,
+    "cls": 0,
+    "area": 22
+  },
+  {
+    "id": 27,
+    "birth": 7.513860816956509,
+    "death": 2.0833852759721188,
+    "peak_yx": [
+      23,
+      13
+    ],
+    "parent": null,
+    "children": [],
+    "island": 27,
+    "cls": 0,
+    "area": 25
+  },
+  {
+    "id": 28,
+    "birth": 140.79451022175522,
+    "death": 16.656483658596358,
+    "peak_yx": [
+      107,
+      89
+    ],
+    "parent": 6,
+    "children": [],
+    "island": 6,
+    "cls": 1,
+    "area": 41
+  },
+  {
+    "id": 29,
+    "birth": 73.63757648584733,
+    "death": 10.230471149715996,
+    "peak_yx": [
+      95,
+      11
+    ],
+    "parent": 8,
+    "children": [],
+    "island": 8,
+    "cls": 1,
+    "area": 37
+  },
+  {
+    "id": 30,
+    "birth": 45.462373931923835,
+    "death": 20.59303120738791,
+    "peak_yx": [
+      72,
+      99
+    ],
+    "parent": 12,
+    "children": [],
+    "island": 12,
+    "cls": 1,
+    "area": 19
+  }
+]

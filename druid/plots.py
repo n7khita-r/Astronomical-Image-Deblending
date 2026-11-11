@@ -118,10 +118,23 @@ def plot_detections(image, path, detected=None, truth=None):
     _save(fig, path)
 
 
-def plot_completeness(table, path):
-    fig, ax = plt.subplots(figsize=(5, 4))
-    ax.plot(0.5 * (table["mag_lo"] + table["mag_hi"]), table["completeness"], "o-")
+METHOD_COLOURS = {"DRUID": "tab:blue", "druid": "tab:blue", "ProFound": "tab:orange", "profound": "tab:orange",
+                  "PyBDSF": "tab:green", "pybdsf": "tab:green"}
+
+
+def plot_completeness(tables, path, reference=None):
+    """tables: one completeness table, or {method: table} for several curves.
+    reference: {method: (mag, completeness)} points from the paper."""
+    if not isinstance(tables, dict):
+        tables = {"DRUID": tables}
+    fig, ax = plt.subplots(figsize=(5.5, 4))
+    for name, t in tables.items():
+        ax.plot(0.5 * (t["mag_lo"] + t["mag_hi"]), t["completeness"], "o-", ms=3,
+                color=METHOD_COLOURS.get(name), label=name)
+    for name, (m, c) in (reference or {}).items():
+        ax.plot(m, c, "*", ms=12, color=METHOD_COLOURS.get(name, "k"), mec="k", mew=0.5, label=f"paper ({name})")
     ax.set(ylim=(-0.02, 1.05), xlabel="input magnitude", ylabel="completeness")
+    ax.legend(fontsize=8, loc="lower left")
     _save(fig, path)
 
 
@@ -137,21 +150,29 @@ def plot_magnitude_difference(true_mag, measured_mag, table, path):
     _save(fig, path)
 
 
-def plot_completeness_band(table, path, runs=(), reference=None):
+def plot_completeness_band(table, path, runs=(), reference=None, others=None, references=None):
     """Pooled completeness with its 16-84% bootstrap band; thin lines are the
-    individual cutouts; `reference` = (mag, completeness) from the paper."""
+    individual cutouts; `reference` = (mag, completeness) from the paper.
+    `others`: {method: pooled table} drawn as extra bands (e.g. ProFound);
+    `references`: {method: (mag, completeness)} paper points for them."""
     fig, ax = plt.subplots(figsize=(6, 4))
     for r in runs:
-        ax.plot(0.5 * (r["mag_lo"] + r["mag_hi"]), r["completeness"], c="0.75", lw=0.8)
-    x = 0.5 * (table["mag_lo"] + table["mag_hi"])
-    ax.fill_between(x, table["p16"], table["p84"], color="tab:blue", alpha=0.25, lw=0)
-    ax.plot(x, table["completeness"], "o-", c="tab:blue", ms=3, label="ours, pooled (16-84% band)")
+        ax.plot(0.5 * (r["mag_lo"] + r["mag_hi"]), r["completeness"], c="0.8", lw=0.7)
+    for name, t, label in [("DRUID", table, "DRUID (ours), pooled 16-84%")] + \
+            [(k, v, f"{k} (ours), pooled 16-84%") for k, v in (others or {}).items()]:
+        x = 0.5 * (t["mag_lo"] + t["mag_hi"])
+        col = METHOD_COLOURS.get(name, "k")
+        ax.fill_between(x, t["p16"], t["p84"], color=col, alpha=0.25, lw=0)
+        ax.plot(x, t["completeness"], "o-", c=col, ms=3, label=label)
     if runs:
-        ax.plot([], [], c="0.75", lw=0.8, label="single cutouts")
+        ax.plot([], [], c="0.8", lw=0.7, label="DRUID, single cutouts")
+    refs = dict(references or {})
     if reference:
-        ax.plot(*reference, "*", c="tab:red", ms=12, label="paper (DRUID)")
+        refs = {"DRUID": reference, **refs}
+    for name, (m, c) in refs.items():
+        ax.plot(m, c, "*", ms=12, color=METHOD_COLOURS.get(name, "k"), mec="k", mew=0.5, label=f"paper ({name})")
     ax.set(ylim=(-0.02, 1.05), xlabel="input magnitude", ylabel="completeness")
-    ax.legend(fontsize=8, loc="lower left")
+    ax.legend(fontsize=7.5, loc="lower left")
     _save(fig, path)
 
 
@@ -241,3 +262,68 @@ def plot_residuals(residuals: dict, path):
         axes[1, i].hist(r[np.isfinite(r)], bins=100, range=(lo, hi), density=True, color="0.4")
         axes[1, i].set_yscale("log")
     _save(fig, path)
+
+
+def _edges(labels):
+    """Boundary pixels of every labelled region (outer edges and edges between labels)."""
+    return (labels > 0) & ((ndimage.maximum_filter(labels, 3) != labels) |
+                           (ndimage.minimum_filter(labels, 3) != labels))
+
+
+def plot_radio_mosaic(rows, path, res_lim=5.0):
+    """Paper Fig. 8: one row per 3CR source, six columns: image + DRUID
+    segmentation, DRUID residual, image + ProFound segmentation, ProFound
+    residual, image + PyBDSF Gaussian model, PyBDSF residual.
+
+    rows: list of dicts {"name", "image" (background-subtracted array),
+    "noise" (1-sigma, scalar or array), "methods": {"druid"|"profound"|"pybdsf":
+    {"labels", "residual" (in units of the noise), optional "model"}}}.
+    A method that did not run gets an empty panel saying so."""
+    from matplotlib.colors import PowerNorm
+
+    cols = [("druid", "seg", "DRUID segmentation"), ("druid", "res", "DRUID residual"),
+            ("profound", "seg", "ProFound segmentation"), ("profound", "res", "ProFound residual"),
+            ("pybdsf", "seg", "PyBDSF Gaussians"), ("pybdsf", "res", "PyBDSF residual")]
+    n = len(rows)
+    fig, axes = plt.subplots(n, 6, figsize=(16, 2.8 * n + 0.6), squeeze=False)
+    res_cmap = plt.get_cmap("RdBu_r").copy()
+    res_cmap.set_bad("0.85")
+    im_res = None
+    for r, row in enumerate(rows):
+        data = np.asarray(row["image"], float)
+        noise = float(np.nanmedian(row["noise"]))
+        lo, hi = np.nanpercentile(data, [1, 99.9])
+        norm = PowerNorm(0.5, vmin=lo, vmax=hi if hi > lo else lo + 1, clip=True)
+        for c, (method, kind, title) in enumerate(cols):
+            ax = axes[r, c]
+            ax.set_xticks([]), ax.set_yticks([])
+            if r == 0:
+                ax.set_title(title, fontsize=9)
+            if c == 0:
+                ax.set_ylabel(row["name"], fontsize=10)
+            m = row["methods"].get(method)
+            if m is None:  # same-shaped empty panel so every row lines up
+                ax.imshow(np.zeros_like(data), origin="lower", cmap=ListedColormap(["0.95"]), vmin=0, vmax=1)
+                ax.text(0.5, 0.5, "not run", ha="center", va="center", transform=ax.transAxes, color="0.5")
+                continue
+            if kind == "seg":
+                ax.imshow(data, origin="lower", cmap="gray_r", norm=norm)
+                if m.get("model") is not None:  # PyBDSF: contours of its fitted Gaussian model
+                    model = np.asarray(m["model"], float)
+                    levels = [lv * noise for lv in (3, 10, 30, 100, 300) if lv * noise < np.nanmax(model)]
+                    if levels:
+                        ax.contour(model, levels=levels, colors="tab:green", linewidths=0.6)
+                else:
+                    edge = _edges(np.asarray(m["labels"]))
+                    ax.imshow(np.ma.masked_where(~edge, edge), origin="lower",
+                              cmap=ListedColormap([METHOD_COLOURS.get(method, "cyan")]), interpolation="nearest")
+            else:
+                im_res = ax.imshow(np.asarray(m["residual"], float), origin="lower", cmap=res_cmap,
+                                   vmin=-res_lim, vmax=res_lim, interpolation="nearest")
+    fig.tight_layout(rect=(0, 0, 0.97, 1))
+    if im_res is not None:
+        cax = fig.add_axes([0.975, 0.15, 0.008, 0.7])
+        fig.colorbar(im_res, cax=cax).set_label("residual / noise", fontsize=8)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=130)
+    plt.close(fig)

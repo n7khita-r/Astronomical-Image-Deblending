@@ -37,6 +37,20 @@ def match_catalogues(truth: pd.DataFrame, detected: pd.DataFrame, max_sep: float
     return match(truth["x"], truth["y"], detected[dx], detected[dy], max_sep)
 
 
+def score_injection(truth: pd.DataFrame, detected: pd.DataFrame, max_sep: float) -> pd.DataFrame:
+    """One row per injected star: its input mag, whether a detection's peak
+    lies within max_sep, and the matched detection's measured mag. Used for
+    every method (DRUID, ProFound) so they are scored identically."""
+    stars = pd.DataFrame({"mag": truth["mag"].to_numpy(dtype=float), "recovered": False, "measured_mag": np.nan})
+    if detected is None or len(detected) == 0:
+        return stars
+    ri, di, _ = match_catalogues(truth, detected, max_sep)
+    stars.loc[ri, "recovered"] = True
+    if "mag" in detected:
+        stars.loc[ri, "measured_mag"] = detected["mag"].to_numpy(dtype=float)[di]
+    return stars
+
+
 def completeness(mags, matched, bin_width=0.5) -> pd.DataFrame:
     """Fraction of true sources recovered per magnitude bin."""
     mags = np.asarray(mags, float)

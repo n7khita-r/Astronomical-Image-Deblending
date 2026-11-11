@@ -98,31 +98,61 @@ python run.py --dataset dragns                   # or dragns:3C401
 python run.py --dataset path/to/any_image.fits
 ```
 
-### The two experiments from the paper
+### Checking the pipeline on synthetic data
 
 ```bash
-python run.py --experiment simulation            # add fake stars, check how many we find
-python run.py --experiment simulation --dataset kids
-python run.py --experiment radio                 # compare with PyBDSF and ProFound
+python run.py --experiment validate              # a few seconds
 ```
 
-The simulation writes `completeness.csv/png` and `magnitude_difference.csv/png`
-(paper Figs 5-6), `magnitude_histograms.png` (Fig. 4) and
-`magnitude_difference_snr.png` (Fig. 7). The radio experiment writes each
-method's catalogue, residual images per source, and `residual_distribution.png`
-+ `residual_stats.json` (residuals in units of the local noise, pooled over
-sources: paper Fig. 9). Both also write `paper_comparison.md/.csv`: our numbers
-next to the paper's (reference values are in `druid/paper.py`).
+Every check the proposal promised, in one table (`validation.md`, with
+PASS/FAIL per row): the estimators against numpy / scipy / astropy, the
+Gaussian kernels against scipy, cripser's conventions, the background maps
+against the true background, and every synthetic scene against its known
+answer (islands, number of sources, positions, fluxes, hierarchy).
+`validation_scenes.png` shows each scene with its segmentation.
+
+### Example figures for the report
+
+```bash
+python run.py --experiment examples              # about a minute
+```
+
+Saves zoomed, report-ready pictures (`druid/examples.py`): `kids_blends.png`
+(a few blended KiDS sources: image, our segmentation, their persistence
+diagram and component tree), `kids_overview.png` (a 500 x 500 px patch with
+the segmentation), `radio_<source>.png` (each 3CR source through the
+pipeline stage by stage) and `synthetic_nested.png`.
+
+### The experiments from the paper
+
+```bash
+python run.py --experiment simulation --dataset kids --set components.min_area=3   # one cutout
+python run.py --experiment radio                 # 3CR sources: DRUID vs PyBDSF vs ProFound
+```
+
+The simulation runs DRUID **and ProFound** on the same injected image
+(paper Sec. 4.2: ProFound with skycut = 2, pixcut = 3; both matched on peak
+positions within 2.5 px) and writes `completeness.csv/png` (both methods,
+paper Figs 5-6), `magnitude_difference[_profound].csv/png`,
+`magnitude_histograms[_profound].png` (Fig. 4) and
+`magnitude_difference_snr[_profound].png` (Fig. 7). The radio experiment
+writes each method's catalogue, `radio_mosaic.png` (paper Fig. 8: image +
+segmentation and residual for DRUID, ProFound and PyBDSF, one row per
+source), residual images per source, and `residual_distribution.png` +
+`residual_stats.json` (residuals in units of the local noise, pooled over
+sources: paper Fig. 9). Both also write `paper_comparison.md/.csv`: our
+numbers next to the paper's (reference values are in `druid/paper.py`).
+Set `simulation.compare_profound: false` in `config.yaml` to skip ProFound.
 
 **Making the injection test robust** (`druid/robustness.py`):
 
 ```bash
-python run.py --experiment robustness --set components.min_area=3    # 3x3 cutouts x 3 seeds, ~75 s
+python run.py --experiment robustness --set components.min_area=3    # 3x3 cutouts x 3 seeds, ~75 s + ProFound
 python run.py --experiment sensitivity --set components.min_area=3   # one setting changed at a time, ~90 s
 ```
 
-`robustness` repeats the injection test on a grid of cutouts spread over the
-usable tile (inside the paper's 1000 px border, below the last row on disk)
+`robustness` repeats the injection test (DRUID and ProFound) on a grid of
+cutouts spread over the usable tile (inside the paper's 1000 px border, below the last row on disk)
 with several seeds each, and pools them: `completeness_pooled.csv/png` (with
 a bootstrap band over runs), `cutouts.png` (where each cutout is and how it
 did), `runs.csv`, `injected_stars.csv`, `paper_comparison.md`. `--grid N` and
@@ -138,12 +168,30 @@ seeing the result, so quote the 80% and use the star to explain the spread.
 Lifetime fraction and smoothing move the result most (64-80%, 66-77% over the
 values tried); the baseline uses the paper's values, which sit in the middle.
 
-**Comparison tools** (radio experiment; each is skipped with a message if missing):
-- PyBDSF: `pip install bdsf` (there are prebuilt wheels for Linux). PyBDSF
-  1.14 breaks on NumPy >= 2.5; `baselines.py` works around it.
-- ProFound: install R, then in R `install.packages(c("ProFound", "jsonlite"))`.
-  It's called through `Rscript`, no rpy2 needed. Not tested yet (no R on
-  Veena's machine): check the first run's output, especially the x/y offset.
+**Comparison tools** (each is skipped with a message if missing):
+- PyBDSF: `pip install bdsf` (prebuilt wheels for Linux). PyBDSF 1.14 breaks
+  on NumPy >= 2.5; `baselines.py` works around it.
+- ProFound (R). The CRAN / `remotes::install_github` routes kept failing, so
+  install from the GitHub tarballs (it needs the author's fork of `imager`).
+  Compiling takes 10-20 min; don't interrupt it:
+
+```bash
+sudo apt install -y r-base r-base-dev build-essential gfortran libcurl4-openssl-dev libssl-dev \
+  libxml2-dev libfftw3-dev libgsl-dev libtiff5-dev libx11-dev libpng-dev libjpeg-dev
+sudo -v
+sudo Rscript -e '
+r <- "https://cloud.r-project.org"
+install.packages(c("jsonlite", "Rcpp", "RcppArmadillo", "magicaxis", "celestial", "data.table", "foreach",
+                   "stringr", "png", "jpeg", "readbitmap", "purrr", "downloader", "magrittr"), repos = r)
+install.packages("https://github.com/asgr/imager/archive/HEAD.tar.gz", repos = NULL, type = "source")
+install.packages("https://github.com/asgr/ProFound/archive/HEAD.tar.gz", repos = NULL, type = "source")
+'
+Rscript -e 'library(ProFound); print(packageVersion("ProFound"))'   # check
+```
+
+  ProFound is called through `Rscript` with raw binary I/O (no rpy2). Its
+  peak positions are read off the image inside each ProFound segment, so they
+  don't depend on ProFound's pixel-coordinate convention.
 
 ---
 
@@ -163,10 +211,12 @@ druid/
   measure.py        5. size, brightness, position of each source + Eq. 5    done
   evaluate.py       comparing our results with the truth                     done
   plots.py          all the pictures                                         done
-  baselines.py      running PyBDSF / ProFound for comparison                 done (ProFound untested)
+  baselines.py      running PyBDSF / ProFound for comparison                 done
   pipeline.py       runs steps 1-5 in order and saves outputs                done
   paper.py          the paper's reported numbers + comparison tables         done
   robustness.py     injection test over many cutouts/seeds + sensitivity     done
+  validate.py       checks on synthetic data (--experiment validate)         done
+  examples.py       example figures for the report (--experiment examples)   done
 ```
 
 If you add a new unfinished function, give it the body `todo("module.name")`
@@ -235,39 +285,20 @@ open it, keep both changes, and commit.
 
 ---
 
-## Still to do
+## Status
 
-Checked against the proposal (`DIP_modified_proposal.pdf`). The pipeline, the
-synthetic scenes, the KiDS injection test and the radio comparison with
-PyBDSF all run and agree with the paper. What's left:
+Implementation and experiments are done; see **HANDOFF.md** for the results,
+the open questions and where each output is. To reproduce every result (with
+the data downloaded and ProFound installed):
 
-**ProFound comparison** (proposal: "compared with ProFound and PyBDSF")
-- Install R and ProFound (see "Comparison tools"), run
-  `python run.py --experiment radio`, and check the first ProFound output
-  (especially the half-pixel x/y offset in `baselines.run_profound`).
-- The paper also ran ProFound on the injection test (its Figs 4-7 compare
-  DRUID with ProFound). `run.py simulation()` doesn't do this yet:
-  `run_profound` needs a FITS file, so the injected image has to be written
-  to disk first (with the WCS of the cutout).
+```bash
+python run.py --experiment validate
+python run.py --experiment examples                                            # example figures
+python run.py --dataset synthetic                                              # stage-by-stage pictures
+python run.py --experiment simulation --dataset kids --set components.min_area=3
+python run.py --experiment radio                                               # ~25 min (PyBDSF)
+python run.py --experiment sensitivity --set components.min_area=3
+python run.py --experiment robustness --set components.min_area=3              # ~4 min with ProFound
+```
 
-**Paper-style figures** (proposal deliverables 3 and 5)
-- Fig. 8 mosaic: for each 3CR source, image + DRUID contours, DRUID residual,
-  image + ProFound contours, ProFound residual, PyBDSF Gaussians, PyBDSF residual.
-
-**Comparison with the paper** (proposal objectives 5 and 6)
-- The tables are generated (`paper_comparison.md` in each experiment folder).
-  Once ProFound runs, add its columns to `druid/paper.py`'s tables.
-- Write up the differences: the paper's Table 3 fluxes are pixel sums in
-  Jy/beam (ours match to <0.1% for 3C401, 3C452, 3C76.1); 3C295 and 3C438
-  come out ~2x the paper's DRUID value; thresholds must use the smoothed
-  image's noise.
-
-**Report and presentation** (deliverables 6 and 7)
-- Algorithm, implementation choices (section above), experiments, results,
-  limitations, possible improvements. Short presentation / demo.
-
-**Housekeeping**
-- Fill in the ownership table above, then commit and push.
-- The KiDS image on disk is 92% of the file (the server drops connections
-  after ~64 min and can't resume). The centre cutout is complete; a cutout
-  in the top ~1700 rows of the tile would not be.
+Still to do: the report and the presentation.
