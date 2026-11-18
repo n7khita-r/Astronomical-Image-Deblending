@@ -287,9 +287,24 @@ open it, keep both changes, and commit.
 
 ## Status
 
-Implementation and experiments are done; see **HANDOFF.md** for the results,
-the open questions and where each output is. To reproduce every result (with
-the data downloaded and ProFound installed):
+Implementation and experiments are done. The final results are committed in
+`results/` (each folder has a `paper_comparison.md`; `results/run_log.txt` is
+the console log; `.npy` stage arrays are not committed):
+
+| Run | Folder | Headline |
+|---|---|---|
+| validate | `20261111_180032_validate` | 35/35 checks pass |
+| examples | `20261111_184025_examples` | report figures |
+| synthetic | `20261111_180043_synthetic` | stage-by-stage pictures |
+| simulation (1 cutout) | `20261111_180049_simulation` | completeness at mag 25: DRUID 81%, ProFound 56% |
+| radio | `20261111_180112_radio` | 3C401, 3C452, 3C76.1 match paper Table 3 to <0.1%; residual std (noise units): DRUID 0.80, ProFound 0.80, PyBDSF 2.99 |
+| sensitivity | `20261111_182545_sensitivity` | completeness at mag 25 moves 61-78% with lifetime fraction / smoothing |
+| robustness (27 runs) | `20261111_182712_robustness` | mag 25: DRUID 80% [78, 82] (paper 83%), ProFound 54% [52, 56] (paper 28%) |
+
+`results/` is git-ignored, so new runs are never committed by accident; to
+add a new final result, `git add -f results/<folder>`.
+
+To reproduce every result (with the data downloaded and ProFound installed):
 
 ```bash
 python run.py --experiment validate

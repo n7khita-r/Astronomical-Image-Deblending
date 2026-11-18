@@ -4,10 +4,10 @@ __pycache__/
 .venv/
 .ipynb_checkpoints/
 
-# Datasets: never commit (KiDS tile is 1.5 GB). Download them, see README "Real data".
+# never commit data or outputs (the final results already in git stay tracked;
+# add a new one on purpose with `git add -f results/<folder>`)
 data/
+results/
 *.fits
-
-# Per-stage arrays saved by run.py (32 MB each for a KiDS cutout).
-# Everything else in results/ (tables, figures, logs) is committed.
 *.npy
+*.npz
