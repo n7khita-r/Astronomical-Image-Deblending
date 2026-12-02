@@ -114,8 +114,8 @@ python run.py --dataset synthetic:nested # just one
 
 ## Reproducing the full results
 
-The datasets are not committed. Download
-them first:
+The datasets are not committed (the KiDS image alone is 1.5 GB). Download
+them with `bash download_data.sh`, which runs these commands:
 
 ```bash
 mkdir -p data/kids data/dragns
@@ -154,6 +154,7 @@ run, `--no-png` skips figures.
 
 ```
 run.py              single entry point for every experiment
+download_data.sh    downloads the real KiDS and 3CR data into data/
 config.yaml         all settings: thresholds, box sizes, dataset paths
 requirements.txt
 
