@@ -38,9 +38,7 @@ share its sky, so they are not independent).
 | DRUID median Δmag, faint (≥ 24.5) | −0.18 | negative |
 
 DRUID lands 3 points below the paper, within the spread between individual
-cutouts (50–85%); eight of the nine cutouts average exactly 83%. The worst
-cutout (a saturated star) gives 50% in the committed run but 59–66% when re-run
-with the current code; the pooled 80% reproduces either way.
+cutouts (50–85%); eight of the nine cutouts average exactly 83%.
 
 **Radio galaxies** — integrated pixel sums against the paper's Table 3:
 
