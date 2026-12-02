@@ -1,4 +1,4 @@
-"""Comparing results with the truth (done): cross-matching, completeness,
+"""Comparing results with the truth: cross-matching, completeness,
 magnitude recovery, residuals."""
 
 from __future__ import annotations

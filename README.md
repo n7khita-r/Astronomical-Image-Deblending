@@ -38,7 +38,7 @@ share its sky, so they are not independent).
 | DRUID median Δmag, faint (≥ 24.5) | −0.18 | negative |
 
 DRUID lands 3 points below the paper, within the spread between individual
-cutouts (50–85%); eight of the nine cutouts average exactly 83%.
+cutouts (50–85%); the eight cutouts without a saturated star average 83.4%.
 
 **Radio galaxies** — integrated pixel sums against the paper's Table 3:
 
@@ -50,18 +50,23 @@ cutouts (50–85%); eight of the nine cutouts average exactly 83%.
 | 3C295 | 40.4 | 18.3 | paper value = one lobe |
 | 3C438 | 71.5 | 36.7 | paper value = one lobe |
 
-For 3C295 and 3C438 our totals are twice the paper's. PyBDSF agrees in all
-five cases, ruling out a different map or flux scale, and the paper's values
-match exactly one lobe of each source in our catalogues — so the paper's
-Table 3 appears to list one lobe rather than the whole source.
+For 3C295 and 3C438 our totals are twice the paper's. Our PyBDSF totals
+match the paper's PyBDSF column (within 2% for four sources, 9% for 3C452),
+so the maps and flux scale are the same, and the paper's DRUID and ProFound
+values match exactly one lobe of each source in our catalogues. The paper's
+Table 3 therefore appears to list one lobe rather than the whole source.
 
-Pooled residuals outside the masks are near-Gaussian for DRUID (σ = 0.80,
-skew 0.15, 0.03% of pixels above 3σ) and heavy-tailed for PyBDSF's Gaussian
-model (σ = 2.99, skew −5.9, 0.57% above 3σ).
+Pooled residuals are near-Gaussian for DRUID (σ = 0.80, skew 0.15, 0.03% of
+pixels above 3σ) and heavy-tailed for PyBDSF (σ = 2.99, skew −5.9, 0.57%
+above 3σ). The comparison is not like for like: DRUID is scored on the pixels
+outside its masks, PyBDSF on the image minus its Gaussian model.
 
 **Sensitivity** — the result depends most on the lifetime fraction and the
 smoothing scale; the detection threshold, minimum area and CFD variant have
-no measurable effect. See `results/*_sensitivity/sensitivity.csv`.
+no measurable effect. At the paper's settings 3.3% of detections are false
+(DRUID on the inverted image); a lifetime fraction of 1.5 raises completeness
+but makes 46% of detections false. See `results/*_sensitivity/` and
+`results/*_falsepos/`.
 
 ## What we implemented
 
@@ -72,7 +77,8 @@ which computes the raw persistence pairs. It returns a list of
 Written from scratch:
 
 - the three background/noise estimators and the box-grid interpolation
-- Gaussian smoothing kernels and the smoothed-image noise map
+- circular (PSF) and elliptical (radio beam) Gaussian models, used for star
+  injection and the beam correction, and the smoothed-image noise map
 - all filtering of the persistence diagram (thresholds, lifetime cuts)
 - reconstruction of each component's pixel footprint from its death level
 - the containment hierarchy and the first-destruction correction
@@ -176,9 +182,9 @@ results/            committed outputs, one directory per run (new runs are
   *_falsepos/       false detections (DRUID on the inverted image)
   *_radio/          3CR catalogues, mosaic, residual statistics
   *_simulation/     single-cutout injection test
+  *_synthetic/      every stage's output on the six synthetic test scenes
   *_examples/       figures used in the report
   baseline_cache/   cached ProFound/PyBDSF output, keyed by image hash (local only)
-  run_log.txt       what was run, when
 ```
 
 ## Implementation decisions
@@ -192,8 +198,8 @@ for detection and at the merge pixel for analysis. The never-dying component
 
 **Smoothing and the noise scale.** The paper smooths before computing
 persistence (1.5 px optical, 1 px radio) but does not say which noise the
-σ-thresholds refer to. They must refer to the *smoothed* image, whose noise
-is roughly 5× lower. Using raw pixel noise instead made the injection test a
+σ-thresholds refer to. We take them to refer to the *smoothed* image, whose
+noise is roughly 5× lower. Using raw pixel noise instead made the injection test a
 full magnitude shallower than the paper (2% completeness at mag 24.5–25
 against the paper's ~83%); with the smoothed noise we get 85% there. We found
 this by comparing with the paper's result, so it is a calibration choice
@@ -208,9 +214,9 @@ region of its own and is lost entirely. Setting
 literal version; the sensitivity sweep shows it changes nothing on the
 injection test, where stars are mostly isolated.
 
-**Island filling.** For radio the paper assigns all island emission to
-sources. We flood the unlabelled pixels by steepest ascent — each pixel
-climbs to its brightest neighbour until it reaches a source. Nearest-source
+**Island filling.** For radio we assign all island emission to sources:
+each unlabelled pixel climbs to its brightest neighbour until it reaches a
+source, and joins it (steepest ascent). Nearest-source
 and priority-flood watershed were tried first; both cut straight-line
 boundaries across the smooth slopes of the 3CR lobes.
 

@@ -17,11 +17,11 @@ persistence:
 
 components:
   min_area: 3                   # pixels
-  first_destruction_correction: all   # all | brightest | none (see components.py)
+  first_destruction_correction: all   # all | brightest (the paper) | none (see components.py)
 
 segmentation:
   include_classes: [0, 1, 2]    # classes that count as sources; null = whole hierarchy
-  fill_islands: false           # give leftover island pixels to the nearest source
+  fill_islands: false           # give leftover island pixels to a source by steepest ascent
 
 measure:
   beam_correction: false        # Eq. 5 beam (radio) / PSF (optical) undersampling correction

@@ -45,7 +45,7 @@ class Diagram:
 
 
 def compute_persistence(array) -> Diagram:
-    """0-dim cubical persistent homology with cripser (done). Locations are (row, col)."""
+    """0-dim cubical persistent homology with cripser. Locations are (row, col)."""
     import cripser
 
     pairs = np.asarray(cripser.computePH(np.ascontiguousarray(array, dtype=float), maxdim=0))

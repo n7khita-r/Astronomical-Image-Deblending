@@ -19,7 +19,7 @@ DEFAULT_CLASSES = (0, 1, 2)
 
 
 def paint(components: dict, ids, shape):
-    """Label map with the masks of `ids` painted in order (later ones win). Done."""
+    """Label map with the masks of `ids` painted in order (later ones win)."""
     labels = np.zeros(shape, dtype=int)
     for cid in ids:
         c = components[cid]
@@ -30,7 +30,7 @@ def paint(components: dict, ids, shape):
 
 
 def depth_order(components: dict):
-    """Ids sorted parents-first. Done."""
+    """Ids sorted parents-first."""
     def depth(c):
         d = 0
         while c.parent is not None and c.parent in components:

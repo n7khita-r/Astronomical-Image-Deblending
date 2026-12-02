@@ -1,4 +1,4 @@
-"""All figures (done). Every function saves a PNG to `path`."""
+"""All figures. Every function saves a PNG to `path`."""
 
 from __future__ import annotations
 

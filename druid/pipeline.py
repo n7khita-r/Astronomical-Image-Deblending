@@ -1,8 +1,8 @@
 """Runs the stages in order, saves each stage's output, and records a status
-per stage instead of crashing on unfinished (TODO) work.
+per stage instead of stopping at the first error.
 
-Statuses: ok | seeded (taken from ground truth) | TODO | blocked (an earlier
-stage has no output) | missing package | FAILED (a real bug).
+Statuses: ok | seeded (taken from ground truth) | blocked (an earlier stage
+has no output) | missing package | FAILED (the error is printed).
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from druid import NotYetImplemented
 from druid.background import Background, estimate_background
 from druid.components import build_components
 from druid.data import ROOT, Sample, flux_to_mag
@@ -131,8 +130,6 @@ def run_pipeline(sample: Sample, cfg: dict, out_dir=None, until=None, seed=(), r
             try:
                 fn(state, cfg)
                 status[name] = "ok"
-            except NotYetImplemented as exc:
-                status[name], notes[name] = "TODO", str(exc)
             except ImportError as exc:
                 status[name], notes[name] = "missing package", str(exc)
             except Exception as exc:
