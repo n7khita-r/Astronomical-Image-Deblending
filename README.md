@@ -25,19 +25,22 @@ five extended radio galaxies (compared against ProFound and PyBDSF).
 ## Results at a glance
 
 **Injection test** — 9 cutouts × 3 seeds = 27 runs, 19,710 injected stars.
-Intervals are 16–84% bootstrap over runs.
+Intervals are 16–84% bootstrap over the 9 cutouts (the seeds of one cutout
+share its sky, so they are not independent).
 
 | | Ours | Paper |
 |---|---|---|
-| DRUID completeness at mag 25 | **80%** [78, 82] | 83% |
-| DRUID completeness at mag 24.5 | 89% [89, 90] | — |
-| ProFound completeness at mag 25 | 54% [52, 56] | 28% |
-| ProFound completeness at mag 24.5 | 90% [89, 91] | 90% |
+| DRUID completeness at mag 25 | **80%** [76.5, 83.5] | 83% |
+| DRUID completeness at mag 24.5 | 89.5% [88.0, 91.1] | — |
+| ProFound completeness at mag 25 | 54% [51.2, 56.9] | 28% |
+| ProFound completeness at mag 24.5 | 90% [89.0, 91.3] | 90% |
 | DRUID median Δmag, bright (< 23) | −0.004 | ≈ 0 |
 | DRUID median Δmag, faint (≥ 24.5) | −0.18 | negative |
 
 DRUID lands 3 points below the paper, within the spread between individual
-cutouts (50–85%); eight of the nine cutouts average exactly 83%.
+cutouts (50–85%); eight of the nine cutouts average exactly 83%. The worst
+cutout (a saturated star) gives 50% in the committed run but 59–66% when re-run
+with the current code; the pooled 80% reproduces either way.
 
 **Radio galaxies** — integrated pixel sums against the paper's Table 3:
 
@@ -160,7 +163,7 @@ druid/
   pipeline.py       runs stages 1–5 in order and saves every intermediate
   evaluate.py       matching detections to truth, completeness
   robustness.py     injection test over many cutouts/seeds, sensitivity sweep
-  validate.py       the 35 correctness checks
+  validate.py       the 48 correctness checks
   baselines.py      ProFound and PyBDSF wrappers
   paper.py          the paper's published numbers and comparison tables
   plots.py          all figures
@@ -168,7 +171,7 @@ druid/
 
 results/            committed outputs, one directory per run (new runs are
                     git-ignored; commit a final one with `git add -f results/<dir>`)
-  *_validate/       validation.md — 35/35 PASS
+  *_validate/       validation.md — 48/48 PASS
   *_robustness/     the headline injection-test numbers
   *_sensitivity/    one-setting-at-a-time sweep
   *_errorbars/      completeness with error bars from resampling whole cutouts
@@ -194,8 +197,10 @@ persistence (1.5 px optical, 1 px radio) but does not say which noise the
 σ-thresholds refer to. They must refer to the *smoothed* image, whose noise
 is roughly 5× lower. Using raw pixel noise instead made the injection test a
 full magnitude shallower than the paper (2% completeness at mag 24.5–25
-against the paper's ~83%); with the smoothed noise we get 85% there. Flux
-errors and radio residuals still use the raw noise.
+against the paper's ~83%); with the smoothed noise we get 85% there. We found
+this by comparing with the paper's result, so it is a calibration choice
+informed by the paper, not something the paper states. Flux errors and radio
+residuals still use the raw noise.
 
 **First-destruction correction.** The paper describes CFD only for the
 brightest peak of each island. We apply it to every component with children,

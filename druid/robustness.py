@@ -8,8 +8,10 @@ placement of fake stars. Here we
   sensitivity  re-run a few cutouts with one setting changed at a time, to
                show the result does not hinge on one lucky parameter value.
 
-Settings are the ones in config.yaml (paper appendices + the smoothed-noise
-thresholds); they are not tuned on these runs.
+Settings are the ones in config.yaml: the paper's appendix values, plus
+sigma-thresholds measured on the smoothed image. That last choice was made by
+comparing a single-cutout run with the paper's completeness (see README); the
+multi-cutout runs here use it unchanged.
 """
 
 from __future__ import annotations
