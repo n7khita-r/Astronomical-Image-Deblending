@@ -7,7 +7,7 @@ Astronomical Images with Persistent Homology** (Shaw et al., 2025,
 Nikhita Ravi (2024114003) · Veena Ramadas (2024117008)
 
 - `report.pdf` — the written report
-- `slides.pdf` — the presentation
+- `presentation.pdf` — the presentation
 
 ## What this is
 
@@ -131,6 +131,8 @@ python run.py --experiment examples                                             
 python run.py --experiment simulation  --dataset kids --set components.min_area=3
 python run.py --experiment robustness  --set components.min_area=3               # ~4 min
 python run.py --experiment sensitivity --set components.min_area=3               # ~90 s
+python run.py --experiment errorbars                                             # cutout-level error bars
+python run.py --experiment falsepos    --set components.min_area=3               # ~5 min, false detections
 python run.py --experiment radio                                                 # ~25 min (PyBDSF)
 ```
 
@@ -169,6 +171,8 @@ results/            committed outputs, one directory per run (new runs are
   *_validate/       validation.md — 35/35 PASS
   *_robustness/     the headline injection-test numbers
   *_sensitivity/    one-setting-at-a-time sweep
+  *_errorbars/      completeness with error bars from resampling whole cutouts
+  *_falsepos/       false detections (DRUID on the inverted image)
   *_radio/          3CR catalogues, mosaic, residual statistics
   *_simulation/     single-cutout injection test
   *_examples/       figures used in the report

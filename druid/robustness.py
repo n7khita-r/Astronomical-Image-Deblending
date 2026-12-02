@@ -280,3 +280,98 @@ def with_overrides(cfg, overrides):
             raise KeyError(f"unknown config key {key!r}")
         node[last] = yaml.safe_load(value)
     return c
+
+
+# --------------------------------------------------------------------------- #
+# False detections and cutout-level error bars
+# --------------------------------------------------------------------------- #
+FALSEPOS_SETTINGS = [
+    ("baseline (config.yaml)", []),
+    ("lifetime_limit_fraction 1.5", ["persistence.lifetime_limit_fraction=1.5"]),
+    ("lifetime_limit_fraction 2.5", ["persistence.lifetime_limit_fraction=2.5"]),
+    ("smooth_sigma 1.0", ["persistence.smooth_sigma=1.0"]),
+    ("smooth_sigma 2.0", ["persistence.smooth_sigma=2.0"]),
+]
+
+
+def _inverted(sample):
+    """The cutout multiplied by -1. Real sources are all positive, so every
+    source found in the inverted image is a noise peak or artefact: a false
+    detection. Same noise, same size, same background structure."""
+    from druid.data import Image, Sample
+
+    img = sample.image
+    return Sample(Image(-img.data, f"{img.name}_inverted", img.wcs, img.beam, img.pixel_scale,
+                        img.zero_point, dict(img.meta)), None)
+
+
+def false_detections(cfg, out, grid=3, seeds=None):
+    """Detections on each cutout and on its inverted copy, for the baseline
+    and the settings that moved completeness most in the sensitivity sweep.
+    False-detection rate = detections in the inverted image / detections in
+    the real one (pooled over cutouts)."""
+    out.mkdir(parents=True, exist_ok=True)
+    centres, tile = cutout_grid(cfg, grid)
+    bases = [load_cutout(cfg, c) for c in centres]
+    area_arcmin2 = sum(b.image.data.size for b in bases) * (bases[0].image.pixel_scale / 60) ** 2
+    rows, per_cutout = [], []
+    for name, overrides in FALSEPOS_SETTINGS:
+        c = with_overrides(cfg, overrides)
+        n_real = n_false = 0
+        for ci, base in enumerate(bases):
+            real = len(run_pipeline(base, c, raise_errors=True)[0]["catalogue"])
+            false = len(run_pipeline(_inverted(base), c, raise_errors=True)[0]["catalogue"])
+            n_real, n_false = n_real + real, n_false + false
+            per_cutout.append({"setting": name, "cutout": ci, "x": centres[ci][0], "y": centres[ci][1],
+                               "detections": real, "false_detections": false})
+        rows.append({"setting": name, "detections": n_real, "false_detections": n_false,
+                     "false_rate": round(n_false / max(n_real, 1), 4),
+                     "false_per_arcmin2": round(n_false / area_arcmin2, 3)})
+        print(f"  {name:32s} detections {n_real:6d}  false {n_false:5d}  ({n_false / max(n_real, 1):.1%})")
+    pd.DataFrame(per_cutout).to_csv(out / "false_detections_per_cutout.csv", index=False)
+    table = pd.DataFrame(rows)
+    table.to_csv(out / "false_detections.csv", index=False)
+    return paper.write(table, out, "False detections: DRUID on the inverted image",
+                       f"{len(bases)} cutouts of 2000x2000 px ({area_arcmin2:.0f} arcmin^2 in total). Every "
+                       "detection in the inverted image is false, since real sources are positive. "
+                       "The paper does not report false detections.")
+
+
+def cutout_bootstrap(stars: pd.DataFrame, lo, hi, n_boot=5000, rng=0):
+    """Pooled completeness in [lo, hi) with 16-84% and 2.5-97.5% intervals
+    from resampling whole cutouts. Seeds within a cutout share the same sky
+    (bright stars, crowding), so they are not independent; resampling runs
+    would make the interval too narrow."""
+    rng = np.random.default_rng(rng)
+    d = stars[(stars["mag"] >= lo) & (stars["mag"] < hi)]
+    g = d.groupby("cutout")["recovered"].agg(["sum", "count"]).to_numpy()
+    boots = [g[i, 0].sum() / g[i, 1].sum() for i in (rng.integers(0, len(g), len(g)) for _ in range(n_boot))]
+    per_cutout = d.groupby("cutout")["recovered"].mean()
+    return {"completeness": d["recovered"].mean(), "p16": np.percentile(boots, 16), "p84": np.percentile(boots, 84),
+            "p2.5": np.percentile(boots, 2.5), "p97.5": np.percentile(boots, 97.5), "n": len(d),
+            "cutout_min": per_cutout.min(), "cutout_median": per_cutout.median(), "cutout_max": per_cutout.max()}
+
+
+def errorbars(out, results_dir=None):
+    """Cutout-level error bars for the latest robustness run's injected stars."""
+    from druid.data import ROOT
+
+    folder = results_dir or sorted((ROOT / "results").glob("*_robustness"))[-1]
+    stars = pd.read_csv(folder / "injected_stars.csv")
+    if "method" not in stars:
+        stars["method"] = "DRUID"
+    rows = []
+    for method, s in stars.groupby("method"):
+        for label, (lo, hi) in (("mag 25 (24.75-25.25)", MAG25), ("mag 24.5 (24.25-24.75)", MAG245)):
+            b = cutout_bootstrap(s, lo, hi)
+            rows.append({"method": method, "window": label, "completeness": f"{b['completeness']:.1%}",
+                         "16-84% (cutouts)": f"[{b['p16']:.1%}, {b['p84']:.1%}]",
+                         "95% (cutouts)": f"[{b['p2.5']:.1%}, {b['p97.5']:.1%}]",
+                         "cutouts min / median / max": f"{b['cutout_min']:.0%} / {b['cutout_median']:.0%} / "
+                                                       f"{b['cutout_max']:.0%}", "n stars": b["n"]})
+    out.mkdir(parents=True, exist_ok=True)
+    table = pd.DataFrame(rows)
+    table.to_csv(out / "errorbars.csv", index=False)
+    return paper.write(table, out, f"Completeness with cutout-level bootstrap ({folder.name})",
+                       "Resamples the 9 cutouts (not the 27 runs): seeds in one cutout share its sky, so they "
+                       "are not independent. Paper: DRUID 83% at mag 25; ProFound 28% at 25, 90% at 24.5.")

@@ -36,8 +36,11 @@ PYBDSF_PARAMS = dict(psf_snrcut=5.0, psf_snrcutstack=10.0, blank_limit=None, thr
 PROFOUND_PARAMS = dict(skycut=5, rotstats=True, boundstats=True, nearstats=True, groupstats=True,
                        roughpedestal=True, tolerance=15, cliptol=100, expandsigma=2, smooth=True, sigma=1)
 # Paper Sec. 4.2 (KiDS injection test): "detection_limit = 2 sigma = skycut,
-# area_limit = 3 = pixcut"; everything else at ProFound's defaults (the
-# paper's Appendix A2 code block is not in the arXiv text we could read).
+# area_limit = 3 = pixcut"; everything else at ProFound's defaults. The
+# published paper's Appendix A2 gives the full call (reltol=-10, cliptol=100,
+# expandsigma=2, expand=1, roughpedestal=TRUE, tolerance=15, deblend=TRUE,
+# smooth=TRUE, sigma=1, groupby='segim'); our committed results were run
+# without those, which likely explains part of the ProFound difference at mag 25.
 PROFOUND_OPTICAL_PARAMS = dict(skycut=2)
 
 

@@ -30,7 +30,8 @@ from druid.pipeline import STAGE_NAMES, load_config, run_pipeline, status_table
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dataset", default=None, help="synthetic, synthetic:pair,nested, kids, dragns, dragns:3C401, or a file")
-    p.add_argument("--experiment", choices=["validate", "examples", "simulation", "radio", "robustness", "sensitivity"],
+    p.add_argument("--experiment", choices=["validate", "examples", "simulation", "radio", "robustness", "sensitivity",
+                                            "falsepos", "errorbars"],
                    help="validate: checks on synthetic data (druid/validate.py); robustness / sensitivity: "
                         "the KiDS injection test over many cutouts (druid/robustness.py)")
     p.add_argument("--grid", type=int, default=3, help="robustness/sensitivity: N x N cutouts (default 3)")
@@ -43,7 +44,7 @@ def main():
     args = p.parse_args()
 
     default = {"simulation": "synthetic:blank", "radio": "dragns", "robustness": "kids",
-               "sensitivity": "kids"}.get(args.experiment, "synthetic")
+               "sensitivity": "kids", "falsepos": "kids"}.get(args.experiment, "synthetic")
     dataset = args.dataset or default
     cfg = load_config(dataset, args.overrides + (["output.png=false"] if args.no_png else []))
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -59,6 +60,20 @@ def main():
         from druid.validate import validate
 
         print("\n" + validate(load_config("synthetic", args.overrides + ["output.png=false"]), out))
+        print(f"\nOutputs saved in {out}")
+        return
+    if args.experiment == "errorbars":
+        from druid import robustness
+
+        print("\n" + robustness.errorbars(out))
+        print(f"\nOutputs saved in {out}")
+        return
+    if args.experiment == "falsepos":
+        from druid import robustness
+
+        if dataset != "kids":
+            p.error("falsepos runs on --dataset kids")
+        print("\n" + robustness.false_detections(cfg, out, grid=args.grid))
         print(f"\nOutputs saved in {out}")
         return
     if args.experiment in ("robustness", "sensitivity"):
@@ -95,7 +110,7 @@ def simulation(base, cfg, out, seed):
     state, status = run_pipeline(sample, cfg, out, seed=seed)
     print(status_table({sample.name: status}))
     if "catalogue" not in state:
-        print("\nNo catalogue yet (some stages are TODO). Try --seed segmentation.")
+        print("\nNo catalogue: a stage did not finish (see the status table above).")
         return
     truth = sample.truth["catalogue"]
     radius, width = cfg["evaluation"]["match_radius"], cfg["evaluation"]["mag_bin_width"]
