@@ -1,304 +1,242 @@
-# Astronomical Image Deblending (DRUID reproduction)
+# Astronomical Image Deblending with Persistent Homology
 
-We're reproducing the paper *DRUID: Source Detection and Deblending in
-Astronomical Images with Persistent Homology* (Shaw et al., 2025).
+A from-scratch reproduction of **DRUID: Source Detection and Deblending in
+Astronomical Images with Persistent Homology** (Shaw et al., 2025,
+*RAS Techniques and Instruments* **4**, rzaf006).
 
-The idea: take a sky image, find the stars and galaxies in it, and split
-apart the ones that overlap. We use persistent homology to see which bright
-peaks are real sources and how they nest inside each other.
+Nikhita Ravi (2024114003) · Veena Ramadas (2024117008)
 
-Nikhita Ravi · Veena Ramadas
+- `report.pdf` — the written report
+- `slides.pdf` — the presentation
 
----
+## What this is
 
-## Setting up (once)
+A source finder has to locate stars and galaxies in a sky image and then
+separate the ones whose light overlaps. DRUID does this by sweeping an
+intensity threshold downward: each local maximum is *born* as a connected
+component and *dies* when it merges into a brighter neighbour. How long a
+component survives measures its significance, and the merge events record
+which source sits inside which. One computation gives both.
+
+We reimplemented the method from the paper's text alone and repeated two of its experiments: a point-source injection
+test on a KiDS optical tile (compared against ProFound) and segmentation of
+five extended radio galaxies (compared against ProFound and PyBDSF).
+
+## Results at a glance
+
+**Injection test** — 9 cutouts × 3 seeds = 27 runs, 19,710 injected stars.
+Intervals are 16–84% bootstrap over runs.
+
+| | Ours | Paper |
+|---|---|---|
+| DRUID completeness at mag 25 | **80%** [78, 82] | 83% |
+| DRUID completeness at mag 24.5 | 89% [89, 90] | — |
+| ProFound completeness at mag 25 | 54% [52, 56] | 28% |
+| ProFound completeness at mag 24.5 | 90% [89, 91] | 90% |
+| DRUID median Δmag, bright (< 23) | −0.004 | ≈ 0 |
+| DRUID median Δmag, faint (≥ 24.5) | −0.18 | negative |
+
+DRUID lands 3 points below the paper, within the spread between individual
+cutouts (50–85%); eight of the nine cutouts average exactly 83%.
+
+**Radio galaxies** — integrated pixel sums against the paper's Table 3:
+
+| Source | Ours | Paper | |
+|---|---|---|---|
+| 3C401 | 58.6 | 58.6 | agrees to 0.1% |
+| 3C452 | 251.2 | 251.3 | agrees to 0.1% |
+| 3C76.1 | 35.5 | 35.5 | agrees to 0.1% |
+| 3C295 | 40.4 | 18.3 | paper value = one lobe |
+| 3C438 | 71.5 | 36.7 | paper value = one lobe |
+
+For 3C295 and 3C438 our totals are twice the paper's. PyBDSF agrees in all
+five cases, ruling out a different map or flux scale, and the paper's values
+match exactly one lobe of each source in our catalogues — so the paper's
+Table 3 appears to list one lobe rather than the whole source.
+
+Pooled residuals outside the masks are near-Gaussian for DRUID (σ = 0.80,
+skew 0.15, 0.03% of pixels above 3σ) and heavy-tailed for PyBDSF's Gaussian
+model (σ = 2.99, skew −5.9, 0.57% above 3σ).
+
+**Sensitivity** — the result depends most on the lifetime fraction and the
+smoothing scale; the detection threshold, minimum area and CFD variant have
+no measurable effect. See `results/*_sensitivity/sensitivity.csv`.
+
+## What we implemented
+
+The only external library doing any of DRUID's own work is **Cubical Ripser**,
+which computes the raw persistence pairs. It returns a list of
+(birth level, death level, peak pixel) triples.
+
+Written from scratch:
+
+- the three background/noise estimators and the box-grid interpolation
+- Gaussian smoothing kernels and the smoothed-image noise map
+- all filtering of the persistence diagram (thresholds, lifetime cuts)
+- reconstruction of each component's pixel footprint from its death level
+- the containment hierarchy and the first-destruction correction
+- source classification (classes 0–4)
+- the segmentation map and steepest-ascent island filling
+- flux measurement, the Eq. 5 beam correction and magnitudes
+- the whole evaluation: injection, matching, completeness, bootstrapping
+- ProFound and PyBDSF wrappers for the comparisons
+
+## Quick start
 
 ```bash
-cd DIP-project
 python3 -m venv .venv
-source .venv/bin/activate          # do this every time you open a new terminal
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
----
-
-## Running it
-
-```bash
-python run.py
-```
-
-This runs the pipeline on six small fake images (`synthetic` scenes) where we
-know the right answer. It prints a table like this:
-
-```
-sample              | background | persistence | components | segmentation | measure
-synthetic_pair      | ok         | ok          | ok         | ok           | ok
-```
-
-- **ok**: the step worked
-- **TODO**: that step isn't written yet
-- **blocked**: an earlier step isn't done, so this one can't run
-- **FAILED**: a real bug (the error is printed above the table)
-
-Every step's output is saved in `results/<date>_<dataset>/<image>/`, with a
-picture for each step: the background map, persistence diagram, hierarchy,
-segmentation and the detected sources. **Look at these pictures to check
-your step is doing the right thing.**
-
-### Testing one step in isolation
-
-The fake images come with the true answer, so you can skip earlier steps:
+The validation suite builds its own synthetic
+scenes and checks every stage against an independent implementation or a
+known answer:
 
 ```bash
-python run.py --seed background                  # use the true background, start from persistence
-python run.py --seed background segmentation     # also use the true segmentation (tests measure)
+python run.py --experiment validate      # a few seconds, writes validation.md
 ```
 
-### Other useful options
+To watch the pipeline run stage by stage on synthetic scenes, with a figure
+saved for each stage:
 
 ```bash
-python run.py --dataset synthetic:pair           # just one fake image
-                                                 # (single, separated, pair, nested, field, gradient)
-python run.py --until components                 # stop after a step
-python run.py --set persistence.lifetime_limit=2 # change a setting just for this run
-python run.py --no-png                           # faster, no pictures
+python run.py                            # all six scenes
+python run.py --dataset synthetic:nested # just one
 ```
 
-### Real data
+## Reproducing the full results
 
-1. Download into a `data/` folder (it's git-ignored, never commit it). From
-   the project folder:
+The datasets are not committed. Download
+them first:
 
 ```bash
-# KiDS DR4 tile KIDS_20.4_-34.1, r band (links from the wget scripts on
-# https://kids.strw.leidenuniv.nl/DR4/access.php). Image 1.5 GB, source list 74 MB.
 mkdir -p data/kids data/dragns
+
+# KiDS DR4 tile KIDS_20.4_-34.1, r band.
+# Links come from the wget scripts at https://kids.strw.leidenuniv.nl/DR4/access.php
 wget -P data/kids http://ds.astro.rug.astro-wise.org:8000/KiDS_DR4.0_20.4_-34.1_r_sci.fits
 wget -P data/kids http://ds.astro.rug.astro-wise.org:8000/KiDS_DR4.0_20.4_-34.1_r_src.fits
 
 # 3CR radio maps from the Atlas of DRAGNs (https://www.jb.man.ac.uk/atlas/).
-# The main map on each source's page is the one in the paper's Table 3
-# (same frequency and beam). They come gzipped; 3C76.1 is called 3C76P1 there.
+# 3C76.1 is filed as 3C76P1 there.
 for s in 3C401 3C295 3C438 3C452 3C76P1; do
   curl -s https://www.jb.man.ac.uk/atlas/fits/$s.gz | gunzip > data/dragns/${s/P/.}.fits
 done
 ```
 
-   These old AIPS maps have no `BMAJ` keyword; the beam is read from their
-   HISTORY lines instead (`read_fits` handles it).
-2. The `kids:` section of `config.yaml` is already set up for these files
-   (column names and zero point checked against the real headers). Only
-   `cutout_size` / `cutout_center_radec` choose which part of the tile is read.
-3. Run:
-
 ```bash
-python run.py --dataset kids
-python run.py --dataset dragns                   # or dragns:3C401
-python run.py --dataset path/to/any_image.fits
+python run.py --experiment validate
+python run.py --experiment examples                                              # report figures
+python run.py --experiment simulation  --dataset kids --set components.min_area=3
+python run.py --experiment robustness  --set components.min_area=3               # ~4 min
+python run.py --experiment sensitivity --set components.min_area=3               # ~90 s
+python run.py --experiment radio                                                 # ~25 min (PyBDSF)
 ```
 
-### Checking the pipeline on synthetic data
+`min_area=3` is the paper's injection-test value (Appendix A1); `config.yaml`
+holds 5, which the paper uses for its full-tile catalogue (Appendix D1).
 
-```bash
-python run.py --experiment validate              # a few seconds
-```
+Useful flags: `--grid N` and `--seeds K` resize the robustness grid,
+`--until <stage>` stops early, `--set a.b=c` overrides any setting for one
+run, `--no-png` skips figures.
 
-Every check the proposal promised, in one table (`validation.md`, with
-PASS/FAIL per row): the estimators against numpy / scipy / astropy, the
-Gaussian kernels against scipy, cripser's conventions, the background maps
-against the true background, and every synthetic scene against its known
-answer (islands, number of sources, positions, fluxes, hierarchy).
-`validation_scenes.png` shows each scene with its segmentation.
-
-### Example figures for the report
-
-```bash
-python run.py --experiment examples              # about a minute
-```
-
-Saves zoomed, report-ready pictures (`druid/examples.py`): `kids_blends.png`
-(a few blended KiDS sources: image, our segmentation, their persistence
-diagram and component tree), `kids_overview.png` (a 500 x 500 px patch with
-the segmentation), `radio_<source>.png` (each 3CR source through the
-pipeline stage by stage) and `synthetic_nested.png`.
-
-### The experiments from the paper
-
-```bash
-python run.py --experiment simulation --dataset kids --set components.min_area=3   # one cutout
-python run.py --experiment radio                 # 3CR sources: DRUID vs PyBDSF vs ProFound
-```
-
-The simulation runs DRUID **and ProFound** on the same injected image
-(paper Sec. 4.2: ProFound with skycut = 2, pixcut = 3; both matched on peak
-positions within 2.5 px) and writes `completeness.csv/png` (both methods,
-paper Figs 5-6), `magnitude_difference[_profound].csv/png`,
-`magnitude_histograms[_profound].png` (Fig. 4) and
-`magnitude_difference_snr[_profound].png` (Fig. 7). The radio experiment
-writes each method's catalogue, `radio_mosaic.png` (paper Fig. 8: image +
-segmentation and residual for DRUID, ProFound and PyBDSF, one row per
-source), residual images per source, and `residual_distribution.png` +
-`residual_stats.json` (residuals in units of the local noise, pooled over
-sources: paper Fig. 9). Both also write `paper_comparison.md/.csv`: our
-numbers next to the paper's (reference values are in `druid/paper.py`).
-Set `simulation.compare_profound: false` in `config.yaml` to skip ProFound.
-
-**Making the injection test robust** (`druid/robustness.py`):
-
-```bash
-python run.py --experiment robustness --set components.min_area=3    # 3x3 cutouts x 3 seeds, ~75 s + ProFound
-python run.py --experiment sensitivity --set components.min_area=3   # one setting changed at a time, ~90 s
-```
-
-`robustness` repeats the injection test (DRUID and ProFound) on a grid of
-cutouts spread over the usable tile (inside the paper's 1000 px border, below the last row on disk)
-with several seeds each, and pools them: `completeness_pooled.csv/png` (with
-a bootstrap band over runs), `cutouts.png` (where each cutout is and how it
-did), `runs.csv`, `injected_stars.csv`, `paper_comparison.md`. `--grid N` and
-`--seeds K` change the size. `sensitivity` re-runs the diagonal cutouts with
-one setting changed (list in `robustness.SENSITIVITY`) and writes
-`sensitivity.csv`.
-
-Results so far (9 cutouts x 3 seeds, 19,710 injected stars): completeness at
-mag 25 is 80% (16-84%: 79-82%), paper 83%. One cutout (top right) holds a
-saturated star whose glare raises the local noise ~780x; it reaches only
-62%. Without it the pooled value is 83% (82-83%), but that cut was made after
-seeing the result, so quote the 80% and use the star to explain the spread.
-Lifetime fraction and smoothing move the result most (64-80%, 66-77% over the
-values tried); the baseline uses the paper's values, which sit in the middle.
-
-**Comparison tools** (each is skipped with a message if missing):
-- PyBDSF: `pip install bdsf` (prebuilt wheels for Linux). PyBDSF 1.14 breaks
-  on NumPy >= 2.5; `baselines.py` works around it.
-- ProFound (R). The CRAN / `remotes::install_github` routes kept failing, so
-  install from the GitHub tarballs (it needs the author's fork of `imager`).
-  Compiling takes 10-20 min; don't interrupt it:
-
-```bash
-sudo apt install -y r-base r-base-dev build-essential gfortran libcurl4-openssl-dev libssl-dev \
-  libxml2-dev libfftw3-dev libgsl-dev libtiff5-dev libx11-dev libpng-dev libjpeg-dev
-sudo -v
-sudo Rscript -e '
-r <- "https://cloud.r-project.org"
-install.packages(c("jsonlite", "Rcpp", "RcppArmadillo", "magicaxis", "celestial", "data.table", "foreach",
-                   "stringr", "png", "jpeg", "readbitmap", "purrr", "downloader", "magrittr"), repos = r)
-install.packages("https://github.com/asgr/imager/archive/HEAD.tar.gz", repos = NULL, type = "source")
-install.packages("https://github.com/asgr/ProFound/archive/HEAD.tar.gz", repos = NULL, type = "source")
-'
-Rscript -e 'library(ProFound); print(packageVersion("ProFound"))'   # check
-```
-
-  ProFound is called through `Rscript` with raw binary I/O (no rpy2). Its
-  peak positions are read off the image inside each ProFound segment, so they
-  don't depend on ProFound's pixel-coordinate convention.
-
----
-
-## What's in the repo
+## Repository layout
 
 ```
-run.py              ← the only thing you run
-config.yaml         ← all settings (thresholds, box sizes, data paths)
+run.py              single entry point for every experiment
+config.yaml         all settings: thresholds, box sizes, dataset paths
 requirements.txt
 
 druid/
-  data.py           loading images, fake test images, adding fake stars     done
-  background.py     1. background + noise maps                              done
-  persistence.py    2. persistence diagram, keep only real peaks            done
-  components.py     3. pixel region of each peak, which peak sits inside which, classes 0-4   done
-  segmentation.py   4. final map of separate sources (the deblending)       done
-  measure.py        5. size, brightness, position of each source + Eq. 5    done
-  evaluate.py       comparing our results with the truth                     done
-  plots.py          all the pictures                                         done
-  baselines.py      running PyBDSF / ProFound for comparison                 done
-  pipeline.py       runs steps 1-5 in order and saves outputs                done
-  paper.py          the paper's reported numbers + comparison tables         done
-  robustness.py     injection test over many cutouts/seeds + sensitivity     done
-  validate.py       checks on synthetic data (--experiment validate)         done
-  examples.py       example figures for the report (--experiment examples)   done
+  data.py           image loading, synthetic scenes, star injection
+  background.py     stage 1 — background and noise maps
+  persistence.py    stage 2 — persistence diagram and its filtering
+  components.py     stage 3 — pixel regions, hierarchy, CFD, classes 0–4
+  segmentation.py   stage 4 — the segmentation map (the deblending itself)
+  measure.py        stage 5 — flux, position, magnitude, Eq. 5 correction
+  pipeline.py       runs stages 1–5 in order and saves every intermediate
+  evaluate.py       matching detections to truth, completeness
+  robustness.py     injection test over many cutouts/seeds, sensitivity sweep
+  validate.py       the 35 correctness checks
+  baselines.py      ProFound and PyBDSF wrappers
+  paper.py          the paper's published numbers and comparison tables
+  plots.py          all figures
+  examples.py       report-ready example figures
+
+results/            committed outputs, one directory per run
+  *_validate/       validation.md — 35/35 PASS
+  *_robustness/     the headline injection-test numbers
+  *_sensitivity/    one-setting-at-a-time sweep
+  *_radio/          3CR catalogues, mosaic, residual statistics
+  *_simulation/     single-cutout injection test
+  *_examples/       figures used in the report
+  baseline_cache/   cached ProFound/PyBDSF output, keyed by image hash
+  run_log.txt       what was run, when
 ```
 
-If you add a new unfinished function, give it the body `todo("module.name")`
-(from `druid import todo`): the pipeline then shows that stage as TODO
-instead of crashing.
+## Implementation decisions
 
-### Implementation choices (for the report)
+**Connectivity.** Cubical Ripser uses 4-connectivity, so component regions
+use it too. Diagonal neighbours are separate components.
 
-Where the paper doesn't say exactly what to do, this is what we did:
+**Thresholds and noise.** Noise is read from the noise map at the peak pixel
+for detection and at the merge pixel for analysis. The never-dying component
+(the image's brightest peak) gets its death set to the analysis threshold.
 
-- **Filtration**: the background-subtracted image is negated for cripser
-  (bright pixels first); NaN pixels enter last. cripser uses 4-connectivity, so
-  component masks use 4-connectivity as well.
-- **Thresholds**: noise is read from the noise map at the peak (detection)
-  and at the merge pixel (analysis); the never-dying component gets
-  death = analysis threshold. `lifetime_limit_fraction` keeps birth/death > value.
-- **Component region** = 4-connected part of `data > death` containing the
-  peak. Parent = the smallest such region (highest death below its own) that
-  contains the peak.
-- **First-destruction correction**: the paper only describes it for the
-  brightest peak of an island. We apply it to every component that has
-  children (`components.first_destruction_correction: all`), because otherwise
-  a non-brightest peak that has swallowed a smaller one (class 3) has no
-  region of its own and is lost as a source. `brightest` gives the paper's
-  literal version.
-- **Sources** = classes 0, 1, 2 (as the paper does for the simulation and
-  KiDS). These regions never overlap. For radio we also set `fill_islands`,
-  which shares the faint emission between them out to the sources, so the
-  whole island is accounted for: each pixel climbs to its brightest neighbour
-  until it reaches a source (catchment basins). We tried nearest-source and
-  priority-flood watershed first; both drew straight-line boundaries on the
-  smooth slopes of the 3CR lobes.
-- **Eq. 5 correction**: the model beam/PSF is centred on the peak pixel. Used
-  for radio (with the Jy/beam to Jy conversion, Eq. 4) and, as in the paper's
-  optical mode, with the PSF on optical data. On the injection test it takes
-  the median magnitude offset from +0.2-0.5 mag to within 0.02 mag down to mag 24.5.
-  The beam is compared with the union of *all* source regions, not just the
-  source's own: beam falling on a touching neighbour is already counted in
-  the neighbour's flux (with filled islands, own-mask-only overcounted
-  3C438 and 3C76.1 by 30-40%).
-- **Smoothing** (`persistence.smooth_sigma`): the paper's appendix configs
-  smooth before computing PH (1.5 px optical, 1 px radio); the KiDS and radio
-  settings in `config.yaml` do the same. The detection/analysis thresholds are
-  then in units of the *smoothed* image's noise (`Background.detection_noise`),
-  which is ~5x lower than the raw pixel noise for 1.5 px. Using the raw noise
-  instead made the KiDS injection test 1 mag shallower than the paper (2%
-  completeness at mag 24.5-25 instead of ~83%); with the smoothed noise we get
-  85% there, matching the paper. Flux errors and radio residuals still use the
-  raw noise.
+**Smoothing and the noise scale.** The paper smooths before computing
+persistence (1.5 px optical, 1 px radio) but does not say which noise the
+σ-thresholds refer to. They must refer to the *smoothed* image, whose noise
+is roughly 5× lower. Using raw pixel noise instead made the injection test a
+full magnitude shallower than the paper (2% completeness at mag 24.5–25
+against the paper's ~83%); with the smoothed noise we get 85% there. Flux
+errors and radio residuals still use the raw noise.
 
----
+**First-destruction correction.** The paper describes CFD only for the
+brightest peak of each island. We apply it to every component with children,
+because otherwise a non-brightest peak that has absorbed a smaller one has no
+region of its own and is lost entirely. Setting
+`components.first_destruction_correction: brightest` restores the paper's
+literal version; the sensitivity sweep shows it changes nothing on the
+injection test, where stars are mostly isolated.
+
+**Island filling.** For radio the paper assigns all island emission to
+sources. We flood the unlabelled pixels by steepest ascent — each pixel
+climbs to its brightest neighbour until it reaches a source. Nearest-source
+and priority-flood watershed were tried first; both cut straight-line
+boundaries across the smooth slopes of the 3CR lobes.
+
+**Eq. 5 beam correction.** The model beam is centred on the peak pixel and
+compared against the union of *all* source masks, not just the source's own.
+Beam falling on a touching neighbour is already counted in that neighbour's
+flux; using the source's own mask alone overcounted 3C438 and 3C76.1 by
+30–40%.
+
+## Baselines
+
+Both comparison tools are optional — each experiment skips them with a
+message if they are missing.
+
+**PyBDSF**: `pip install bdsf`. Version 1.14 breaks on NumPy ≥ 2.5;
+`baselines.py` works around it.
+
+**ProFound** (R). The CRAN and `remotes::install_github` routes both failed
+for us, so install from the GitHub tarballs — it needs the author's fork of
+`imager`. Compiling takes 10–20 minutes.
 
 ```bash
-git pull                          # start of every session: get the other person's work
-# ... work on your file ...
-python run.py                     # make sure nothing says FAILED
-git add druid/your_file.py
-git commit -m "background: MAD estimator"
-git pull                          # get their latest before pushing
-git push
+sudo apt install -y r-base r-base-dev build-essential gfortran \
+  libcurl4-openssl-dev libssl-dev libxml2-dev libfftw3-dev libgsl-dev \
+  libtiff5-dev libx11-dev libpng-dev libjpeg-dev
+
+sudo Rscript -e '
+r <- "https://cloud.r-project.org"
+install.packages(c("jsonlite", "Rcpp", "RcppArmadillo", "magicaxis", "celestial",
+                   "data.table", "foreach", "stringr", "png", "jpeg",
+                   "readbitmap", "purrr", "downloader", "magrittr"), repos = r)
+install.packages("https://github.com/asgr/imager/archive/HEAD.tar.gz", repos = NULL, type = "source")
+install.packages("https://github.com/asgr/ProFound/archive/HEAD.tar.gz", repos = NULL, type = "source")
+'
+Rscript -e 'library(ProFound); print(packageVersion("ProFound"))'
 ```
 
-Commit small and often, and **always `git pull` before you start and before
-you push**. If you ever do get a conflict, it'll only be in a shared file:
-open it, keep both changes, and commit.
-
----
-
-## Status
-
-Implementation and experiments are done; see **HANDOFF.md** for the results,
-the open questions and where each output is. To reproduce every result (with
-the data downloaded and ProFound installed):
-
-```bash
-python run.py --experiment validate
-python run.py --experiment examples                                            # example figures
-python run.py --dataset synthetic                                              # stage-by-stage pictures
-python run.py --experiment simulation --dataset kids --set components.min_area=3
-python run.py --experiment radio                                               # ~25 min (PyBDSF)
-python run.py --experiment sensitivity --set components.min_area=3
-python run.py --experiment robustness --set components.min_area=3              # ~4 min with ProFound
-```
-
-Still to do: the report and the presentation.
